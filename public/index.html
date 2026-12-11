@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tajniaczki</title>
+<style>
+  :root {
+    --czerwoni: #d64545;
+    --niebiescy: #3a6fd8;
+    --neutral: #d9cfb8;
+    --zabojca: #222;
+    --tlo: #f4efe6;
+    --karta: #fffaf0;
+    --tekst: #2b2b2b;
+    --zloto: #ffc83d;
+  }
+  * { box-sizing: border-box; min-width: 0; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--tlo);
+    color: var(--tekst);
+  }
+  header {
+    display: flex; flex-wrap: wrap; gap: 8px 16px;
+    align-items: center; justify-content: space-between;
+    padding: 10px 16px;
+    background: #2f2a24; color: #fff;
+  }
+  header h1 { margin: 0; font-size: 1.4rem; letter-spacing: 1px; }
+  .wynik { display: flex; gap: 16px; font-weight: 700; }
+  .wynik .cz { color: #ff8a8a; }
+  .wynik .ni { color: #8fb3ff; }
+  .ja { font-size: .9rem; opacity: .9; }
+  main { max-width: 1000px; margin: 0 auto; padding: 12px; }
+
+  .karta-panel {
+    background: #fff; border-radius: 10px; padding: 14px 16px;
+    box-shadow: 0 1px 4px rgba(0,0,0,.1); margin-bottom: 12px;
+  }
+  .rzad { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+  input, select {
+    padding: 9px 10px; border: 1px solid #bbb; border-radius: 6px; font-size: 16px;
+  }
+  input[type=number] { width: 70px; }
+  button {
+    padding: 9px 14px; border: none; border-radius: 6px; cursor: pointer;
+    font-size: .95rem; font-weight: 600; background: #4a443c; color: #fff; min-height: 40px;
+  }
+  button:hover { filter: brightness(1.15); }
+  button.jasny { background: #e7e0d2; color: var(--tekst); }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--zloto); outline-offset: 1px; }
+
+  /* Ekran dołączania */
+  #ekranDolaczania { max-width: 440px; margin: 40px auto; }
+  #ekranDolaczania h2 { margin-top: 0; }
+  #ekranDolaczania label { display: block; font-weight: 600; margin: 12px 0 4px; }
+  #ekranDolaczania input, #ekranDolaczania select { width: 100%; }
+  #ekranDolaczania button { width: 100%; margin-top: 16px; }
+  .opis-roli { font-size: .85rem; color: #666; margin-top: 4px; }
+
+  /* Pasek hasła – widoczny dla wszystkich */
+  .pasek-hasla {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 18px;
+    border-radius: 10px; padding: 12px 16px; margin-bottom: 12px; color: #fff; text-align: center;
+  }
+  .pasek-hasla.czerwoni { background: var(--czerwoni); }
+  .pasek-hasla.niebiescy { background: var(--niebiescy); }
+  .pasek-hasla .kto { font-weight: 700; }
+  .pasek-hasla .haslo {
+    font-size: clamp(1.6rem, 6vw, 2.6rem); font-weight: 900; letter-spacing: 2px;
+    background: rgba(0,0,0,.18); padding: 2px 16px; border-radius: 8px;
+  }
+  .pasek-hasla .czekanie { font-size: 1.1rem; font-weight: 600; opacity: .95; }
+
+  .plansza { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+  .karta {
+    position: relative;
+    aspect-ratio: 3 / 2;
+    display: flex; align-items: center; justify-content: center; text-align: center;
+    background: var(--karta);
+    border: 2px solid #cfc4ad; border-radius: 10px;
+    font-weight: 700; text-transform: uppercase; font-size: clamp(.6rem, 1.9vw, 1.1rem);
+    padding: 4px; user-select: none; overflow-wrap: normal; word-break: normal;
+    transition: transform .1s, background .2s;
+  }
+  .karta.klikalna { cursor: pointer; }
+  .karta.klikalna:hover { transform: translateY(-2px); }
+  .karta.czerwoni { background: var(--czerwoni); color: #fff; border-color: transparent; }
+  .karta.niebiescy { background: var(--niebiescy); color: #fff; border-color: transparent; }
+  .karta.neutral { background: var(--neutral); border-color: transparent; }
+  .karta.zabojca { background: var(--zabojca); color: #fff; border-color: transparent; }
+  .karta.zabojca::after { content: "☠"; position: absolute; top: 3px; right: 7px; }
+
+  /* Widok lektora: zakryte karty pokazane jaśniej, odkryte przekreślone */
+  .lektor .karta:not(.odkryta) { opacity: .8; }
+  .lektor .karta.odkryta { opacity: .3; text-decoration: line-through; }
+  .lektor .karta.moja:not(.odkryta) {
+    opacity: 1;
+    box-shadow: 0 0 0 4px var(--zloto), 0 4px 10px rgba(0,0,0,.3);
+  }
+  .lektor .karta.moja:not(.odkryta)::before {
+    content: "★ NASZE"; position: absolute; top: 3px; left: 6px;
+    font-size: .6rem; color: var(--zloto); letter-spacing: .5px;
+  }
+
+  .panel-lektora { border: 3px solid var(--zloto); }
+  .panel-lektora h3 { margin: 0 0 8px; }
+
+  .komunikat { margin: 10px 0; min-height: 1.4em; font-weight: 600; color: #a33; text-align: center; }
+  .dolne { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-top: 12px; }
+  .dolne h3 { margin: 0 0 6px; font-size: 1rem; }
+  .historia { margin: 0; padding-left: 20px; font-size: .9rem; color: #444; max-height: 220px; overflow: auto; }
+  .gracze { list-style: none; margin: 0; padding: 0; font-size: .9rem; }
+  .gracze li { padding: 2px 0; }
+  .kropka { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; background: #999; }
+  .kropka.czerwoni { background: var(--czerwoni); }
+  .kropka.niebiescy { background: var(--niebiescy); }
+
+  .koniec {
+    position: fixed; inset: 0; background: rgba(0,0,0,.55);
+    display: none; align-items: center; justify-content: center; z-index: 10; padding: 16px;
+  }
+  .koniec.widoczny { display: flex; }
+  .koniec > div { background: #fff; padding: 26px 32px; border-radius: 14px; text-align: center; }
+  .koniec h2 { margin-top: 0; font-size: 2rem; }
+
+  .zasady { font-size: .9rem; line-height: 1.5; margin-top: 12px; }
+  .zasady summary { cursor: pointer; font-weight: 700; }
+  .ukryty { display: none !important; }
+
+  @media (max-width: 600px) {
+    .plansza { gap: 4px; }
+    .karta { border-radius: 6px; border-width: 1px; padding: 2px; font-size: 2.3vw; letter-spacing: -.2px; }
+    .lektor .karta.moja:not(.odkryta) { box-shadow: 0 0 0 3px var(--zloto); }
+    .lektor .karta.moja:not(.odkryta)::before { content: "★"; font-size: .7rem; }
+  }
+  @media (prefers-reduced-motion: reduce) { .karta { transition: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>🕵️ TAJNIACZKI</h1>
+  <div class="wynik ukryty" id="wynik">
+    <span class="cz">Czerwoni: <span id="zostaloCz">0</span></span>
+    <span class="ni">Niebiescy: <span id="zostaloNi">0</span></span>
+  </div>
+  <div class="ja" id="ja"></div>
+</header>
+
+<main>
+  <section id="ekranDolaczania" class="karta-panel">
+    <h2>Dołącz do gry</h2>
+    <label for="poleNick">Twój nick</label>
+    <input id="poleNick" maxlength="20" autocomplete="nickname">
+
+    <label for="polePokoj">Kod pokoju</label>
+    <div class="rzad">
+      <input id="polePokoj" maxlength="12" style="flex:1" autocapitalize="characters">
+      <button class="jasny" id="losujPokoj" type="button" style="width:auto;margin:0">Losuj</button>
+    </div>
+
+    <label for="poleRola">Rola</label>
+    <select id="poleRola">
+      <option value="gracz">Gracz (zgaduje)</option>
+      <option value="lektor">Lektor (podaje hasła)</option>
+      <option value="plansza">Wspólny ekran / laptop</option>
+    </select>
+    <div class="opis-roli" id="opisRoli"></div>
+
+    <div id="wyborDruzyny">
+      <label for="poleDruzyna">Drużyna</label>
+      <select id="poleDruzyna">
+        <option value="czerwoni">Czerwoni</option>
+        <option value="niebiescy">Niebiescy</option>
+      </select>
+    </div>
+
+    <button id="dolacz">Dołącz</button>
+    <div class="komunikat" id="komunikatDolaczania"></div>
+  </section>
+
+  <section id="ekranGry" class="ukryty">
+    <div class="pasek-hasla" id="pasekHasla"></div>
+
+    <div class="karta-panel panel-lektora ukryty" id="panelLektora">
+      <h3>Jesteś lektorem – tylko Ty widzisz mapę. Twoje słowa mają złotą ramkę ★</h3>
+      <div class="rzad" id="formularzHasla">
+        <input id="poleHaslo" placeholder="Hasło (jedno słowo)" maxlength="30" style="flex:1 1 180px">
+        <input id="poleLiczba" type="number" min="0" max="9" value="1" title="Ile słów pasuje">
+        <button id="podajHaslo">Podaj hasło</button>
+      </div>
+      <div id="infoLektora" class="opis-roli"></div>
+    </div>
+
+    <div class="plansza" id="plansza"></div>
+
+    <div class="komunikat" id="komunikat"></div>
+
+    <div class="rzad" style="justify-content:center">
+      <button id="koniecTury" class="ukryty">Zakończ turę</button>
+      <button class="jasny" id="kopiujLink">Kopiuj link do pokoju</button>
+      <button class="jasny" id="zmienRole">Zmień rolę / drużynę</button>
+      <button class="jasny" id="nowaGra">Nowa gra</button>
+    </div>
+
+    <div class="dolne">
+      <div class="karta-panel"><h3>Przebieg gry</h3><ol class="historia" id="historia"></ol></div>
+      <div class="karta-panel"><h3>Gracze w pokoju</h3><ul class="gracze" id="gracze"></ul></div>
+    </div>
+
+    <details class="zasady">
+      <summary>Zasady gry</summary>
+      <p>Dwie drużyny: <b style="color:var(--czerwoni)">Czerwoni</b> i <b style="color:var(--niebiescy)">Niebiescy</b>.
+        Każda ma jednego <b>lektora</b>. Na planszy jest 25 słów – tylko lektorzy widzą, które należą do której drużyny,
+        które są neutralne, a które jedno to <b>zabójca ☠</b>.</p>
+      <p>W swojej turze lektor podaje <b>jedno słowo</b> i <b>liczbę</b> pasujących kart. Hasło pojawia się u wszystkich.
+        Gracze drużyny klikają karty – trafienie we własne słowo pozwala zgadywać dalej (maks. liczba + 1).
+        Słowo neutralne lub przeciwników kończy turę, zabójca to natychmiastowa przegrana.
+        Liczba 0 oznacza „bez limitu”.</p>
+      <p>Wygrywa drużyna, która pierwsza odkryje wszystkie swoje słowa (zaczynający mają 9, drudzy 8).</p>
+    </details>
+  </section>
+</main>
+
+<div class="koniec" id="koniec">
+  <div>
+    <h2 id="koniecTytul"></h2>
+    <p id="koniecOpis"></p>
+    <div class="rzad" style="justify-content:center">
+      <button id="zagrajPonownie">Nowa gra</button>
+      <button class="jasny" id="zamknijKoniec">Zobacz planszę</button>
+    </div>
+  </div>
+</div>
+
+<script>
+{
+  const NAZWA = { czerwoni: "Czerwoni", niebiescy: "Niebiescy" };
+  const NAZWA_ROLI = { gracz: "gracz", lektor: "lektor", plansza: "wspólny ekran" };
+  const OPIS_ROLI = {
+    gracz: "Widzisz planszę i hasła, klikasz słowa, gdy Twoja drużyna ma turę.",
+    lektor: "Widzisz mapę kolorów i podajesz hasła. Jeden lektor na drużynę.",
+    plansza: "Duży ekran dla wszystkich – bez mapy, można z niego klikać karty."
+  };
+  const KLUCZ_PAMIECI = "tajniaczki-dane";
+
+  const el = (id) => document.getElementById(id);
+  let gniazdo = null;
+  let daneDolaczenia = null;
+  let stan = null;
+  let ostatniZwyciezca = null;
+
+  function pamiec(dane) {
+    try {
+      if (dane === undefined) return JSON.parse(localStorage.getItem(KLUCZ_PAMIECI)) || {};
+      localStorage.setItem(KLUCZ_PAMIECI, JSON.stringify(dane));
+    } catch {
+      return {};
+    }
+  }
+
+  function losowyKod() {
+    const znaki = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    return Array.from({ length: 5 }, () => znaki[Math.floor(Math.random() * znaki.length)]).join("");
+  }
+
+  function polacz() {
+    const protokol = location.protocol === "https:" ? "wss" : "ws";
+    gniazdo = new WebSocket(`${protokol}://${location.host}`);
+    gniazdo.addEventListener("open", () => {
+      if (daneDolaczenia) wyslij({ typ: "dolacz", ...daneDolaczenia });
+    });
+    gniazdo.addEventListener("message", (e) => obsluzWiadomosc(JSON.parse(e.data)));
+    gniazdo.addEventListener("close", () => {
+      if (stan) el("komunikat").textContent = "Utracono połączenie – łączę ponownie…";
+      setTimeout(polacz, 1500);
+    });
+  }
+
+  function wyslij(wiadomosc) {
+    if (gniazdo && gniazdo.readyState === WebSocket.OPEN) gniazdo.send(JSON.stringify(wiadomosc));
+  }
+
+  function obsluzWiadomosc(w) {
+    if (w.typ === "blad") {
+      const cel = stan ? el("komunikat") : el("komunikatDolaczania");
+      cel.textContent = w.tekst;
+      // Błąd przy dołączaniu (np. zajęty lektor) – wracamy do formularza.
+      if (!stan) daneDolaczenia = null;
+      return;
+    }
+    if (w.typ === "stan") {
+      stan = w;
+      el("komunikat").textContent = "";
+      rysuj();
+    }
+  }
+
+  function dolacz() {
+    const dane = {
+      nick: el("poleNick").value.trim(),
+      pokoj: el("polePokoj").value.trim().toUpperCase(),
+      rola: el("poleRola").value,
+      druzyna: el("poleDruzyna").value
+    };
+    if (!dane.nick) return (el("komunikatDolaczania").textContent = "Podaj swój nick.");
+    if (!dane.pokoj) return (el("komunikatDolaczania").textContent = "Podaj kod pokoju.");
+    el("komunikatDolaczania").textContent = "";
+    daneDolaczenia = dane;
+    pamiec(dane);
+    location.hash = dane.pokoj;
+    if (gniazdo && gniazdo.readyState === WebSocket.OPEN) wyslij({ typ: "dolacz", ...dane });
+  }
+
+  function rysuj() {
+    const { ja, tura, haslo, zwyciezca } = stan;
+    const jestemLektorem = ja.rola === "lektor";
+
+    el("ekranDolaczania").classList.add("ukryty");
+    el("ekranGry").classList.remove("ukryty");
+    el("wynik").classList.remove("ukryty");
+    el("zostaloCz").textContent = stan.pozostale.czerwoni;
+    el("zostaloNi").textContent = stan.pozostale.niebiescy;
+    el("ja").textContent = `${ja.nick} · ${NAZWA_ROLI[ja.rola]}${ja.druzyna ? " · " + NAZWA[ja.druzyna] : ""} · pokój ${stan.kod}`;
+
+    rysujPasekHasla();
+
+    // Panel lektora
+    el("panelLektora").classList.toggle("ukryty", !jestemLektorem);
+    const mojaTuraHasla = jestemLektorem && ja.druzyna === tura && !haslo && !zwyciezca;
+    el("formularzHasla").classList.toggle("ukryty", !mojaTuraHasla);
+    el("infoLektora").textContent = mojaTuraHasla
+      ? "Twoja kolej – wpisz hasło i liczbę pasujących słów."
+      : zwyciezca ? "Gra zakończona." : ja.druzyna === tura ? "Twoja drużyna zgaduje." : "Tura przeciwników.";
+
+    // Plansza
+    const mogeKlikac = !zwyciezca && !!haslo && (ja.rola === "plansza" || (ja.rola === "gracz" && ja.druzyna === tura));
+    const plansza = el("plansza");
+    plansza.classList.toggle("lektor", jestemLektorem);
+    plansza.innerHTML = "";
+    stan.karty.forEach((karta, indeks) => {
+      const div = document.createElement("div");
+      div.className = "karta";
+      if (karta.rola) div.classList.add(karta.rola);
+      if (karta.odkryta) div.classList.add("odkryta");
+      if (jestemLektorem && karta.rola === ja.druzyna) div.classList.add("moja");
+      if (mogeKlikac && !karta.odkryta) {
+        div.classList.add("klikalna");
+        div.addEventListener("click", () => wyslij({ typ: "odkryj", indeks }));
+      }
+      div.textContent = karta.slowo;
+      plansza.appendChild(div);
+    });
+
+    el("koniecTury").classList.toggle("ukryty", !mogeKlikac);
+
+    // Historia i gracze
+    const historia = el("historia");
+    historia.innerHTML = "";
+    stan.historia.forEach((wpis) => {
+      const li = document.createElement("li");
+      li.textContent = wpis;
+      historia.appendChild(li);
+    });
+    historia.scrollTop = historia.scrollHeight;
+
+    const gracze = el("gracze");
+    gracze.innerHTML = "";
+    stan.gracze.forEach((g) => {
+      const li = document.createElement("li");
+      const kropka = document.createElement("span");
+      kropka.className = "kropka " + (g.druzyna || "");
+      li.appendChild(kropka);
+      li.appendChild(document.createTextNode(`${g.nick} – ${NAZWA_ROLI[g.rola]}${g.druzyna ? " (" + NAZWA[g.druzyna] + ")" : ""}`));
+      gracze.appendChild(li);
+    });
+
+    // Okno końca gry – pokazujemy raz na partię
+    if (zwyciezca && ostatniZwyciezca !== zwyciezca + stan.historia.length) {
+      ostatniZwyciezca = zwyciezca + stan.historia.length;
+      el("koniecTytul").textContent = `Wygrywają ${NAZWA[zwyciezca]}!`;
+      el("koniecTytul").style.color = `var(--${zwyciezca})`;
+      el("koniecOpis").textContent = stan.powodKonca;
+      el("koniec").classList.add("widoczny");
+    }
+    if (!zwyciezca) {
+      ostatniZwyciezca = null;
+      el("koniec").classList.remove("widoczny");
+    }
+  }
+
+  function rysujPasekHasla() {
+    const { tura, haslo, proby, zwyciezca, gracze } = stan;
+    const pasek = el("pasekHasla");
+    pasek.className = "pasek-hasla " + (zwyciezca || tura);
+    pasek.innerHTML = "";
+
+    const dodaj = (klasa, tekst) => {
+      const span = document.createElement("span");
+      span.className = klasa;
+      span.textContent = tekst;
+      pasek.appendChild(span);
+    };
+
+    if (zwyciezca) return dodaj("kto", `Koniec gry – wygrywają ${NAZWA[zwyciezca]}!`);
+
+    dodaj("kto", `Tura: ${NAZWA[tura]}`);
+    if (haslo) {
+      dodaj("haslo", `${haslo.slowo} · ${haslo.liczba === 0 ? "∞" : haslo.liczba}`);
+      dodaj("kto", proby > 9 ? "zgadujcie bez limitu" : `pozostało prób: ${proby}`);
+    } else {
+      const lektor = gracze.find((g) => g.rola === "lektor" && g.druzyna === tura);
+      dodaj("czekanie", lektor ? `${lektor.nick} wymyśla hasło…` : `Drużyna ${NAZWA[tura]} nie ma lektora!`);
+    }
+  }
+
+  function podajHaslo() {
+    wyslij({ typ: "haslo", slowo: el("poleHaslo").value, liczba: el("poleLiczba").value });
+    el("poleHaslo").value = "";
+    el("poleLiczba").value = 1;
+  }
+
+  function pokazFormularz() {
+    stan = null;
+    daneDolaczenia = null;
+    el("ekranGry").classList.add("ukryty");
+    el("wynik").classList.add("ukryty");
+    el("ekranDolaczania").classList.remove("ukryty");
+    el("ja").textContent = "";
+  }
+
+  function odswiezOpisRoli() {
+    const rola = el("poleRola").value;
+    el("opisRoli").textContent = OPIS_ROLI[rola];
+    el("wyborDruzyny").classList.toggle("ukryty", rola === "plansza");
+  }
+
+  // Zdarzenia
+  el("dolacz").addEventListener("click", dolacz);
+  el("poleNick").addEventListener("keydown", (e) => e.key === "Enter" && dolacz());
+  el("polePokoj").addEventListener("keydown", (e) => e.key === "Enter" && dolacz());
+  el("losujPokoj").addEventListener("click", () => (el("polePokoj").value = losowyKod()));
+  el("poleRola").addEventListener("change", odswiezOpisRoli);
+  el("podajHaslo").addEventListener("click", podajHaslo);
+  el("poleHaslo").addEventListener("keydown", (e) => e.key === "Enter" && podajHaslo());
+  el("koniecTury").addEventListener("click", () => wyslij({ typ: "koniecTury" }));
+  el("nowaGra").addEventListener("click", () => {
+    if (stan.zwyciezca || window.confirm("Rozpocząć nową grę? Obecna partia przepadnie.")) wyslij({ typ: "nowaGra" });
+  });
+  el("zagrajPonownie").addEventListener("click", () => wyslij({ typ: "nowaGra" }));
+  el("zamknijKoniec").addEventListener("click", () => el("koniec").classList.remove("widoczny"));
+  el("zmienRole").addEventListener("click", pokazFormularz);
+  el("kopiujLink").addEventListener("click", async () => {
+    const link = `${location.origin}/#${stan.kod}`;
+    try {
+      await navigator.clipboard.writeText(link);
+      el("komunikat").textContent = "Skopiowano link: " + link;
+    } catch {
+      el("komunikat").textContent = "Link do pokoju: " + link;
+    }
+  });
+
+  // Start: wypełnij formularz zapamiętanymi danymi; kod pokoju z linku ma pierwszeństwo.
+  const zapamietane = pamiec();
+  const kodZLinku = location.hash.slice(1).trim().toUpperCase();
+  el("poleNick").value = zapamietane.nick || "";
+  el("polePokoj").value = kodZLinku || zapamietane.pokoj || losowyKod();
+  if (zapamietane.rola) el("poleRola").value = zapamietane.rola;
+  if (zapamietane.druzyna) el("poleDruzyna").value = zapamietane.druzyna;
+  odswiezOpisRoli();
+
+  // Po odświeżeniu strony w tym samym pokoju dołączamy automatycznie.
+  if (zapamietane.nick && zapamietane.pokoj && (!kodZLinku || kodZLinku === zapamietane.pokoj)) {
+    daneDolaczenia = { ...zapamietane, pokoj: zapamietane.pokoj };
+  }
+  polacz();
+}
+</script>
+</body>
+</html>
