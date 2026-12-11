@@ -18,8 +18,15 @@ Podłącz repozytorium jako nowy projekt w Railway – start (`npm start`) i por
 wykrywane są automatycznie. W ustawieniach usługi wygeneruj domenę (Settings → Networking → Generate Domain).
 Endpoint zdrowia: `/zdrowie`.
 
-## Role
+## Jak to działa
 
-- **Gracz** – widzi planszę i hasło, klika słowa w turze swojej drużyny.
-- **Lektor** – widzi mapę kolorów (swoje słowa ze złotą ramką ★) i podaje hasła. Jeden na drużynę.
-- **Wspólny ekran** – np. laptop dla wszystkich: plansza i hasło bez mapy.
+- Gracze wpisują nick i kod pokoju. Gdy w poczekalni są co najmniej 4 osoby, gra losuje drużyny
+  i po jednym **lektorze** w każdej. Każda nowa gra to nowe losowanie.
+- Lektor widzi mapę kolorów (swoje słowa ze złotą ramką ★) i podaje hasła; gracze widzą hasło i klikają słowa.
+- **Wspólny ekran** (np. laptop) pokazuje planszę i hasło bez mapy.
+
+## Punkty (liczone osobno dla każdego gracza)
+
+- +1 dla gracza, który odkrył słowo swojej drużyny,
+- +1 dla lektora tej drużyny za każde takie słowo,
+- +2 dla każdego członka drużyny, która wygrała.

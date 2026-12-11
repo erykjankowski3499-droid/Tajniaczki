@@ -8,10 +8,14 @@ const PORT = process.env.PORT || 3000;
 const KATALOG_PUBLICZNY = path.join(__dirname, "public");
 const CZAS_ZYCIA_PUSTEGO_POKOJU_MS = 30 * 60 * 1000;
 const INTERWAL_PING_MS = 25 * 1000;
+const MIN_GRACZY = 4;
+
+const PUNKTY_ZA_TRAFIENIE = 1;
+const PUNKTY_LEKTORA_ZA_TRAFIENIE = 1;
+const PUNKTY_ZA_WYGRANA = 2;
 
 const PRZECIWNIK = { czerwoni: "niebiescy", niebiescy: "czerwoni" };
 const NAZWA = { czerwoni: "Czerwoni", niebiescy: "Niebiescy" };
-const ROLE_GRACZA = ["gracz", "lektor", "plansza"];
 
 const TYPY_PLIKOW = {
   ".html": "text/html; charset=utf-8",
@@ -34,7 +38,76 @@ function przetasuj(tablica) {
   return kopia;
 }
 
+function pobierzPokoj(kod) {
+  let pokoj = pokoje.get(kod);
+  if (!pokoj) {
+    pokoj = {
+      kod,
+      klienci: new Set(),
+      // Uczestnicy po nicku – punkty, drużyna i rola przetrwają odświeżenie strony.
+      uczestnicy: new Map(),
+      faza: "lobby",
+      karty: [],
+      tura: null,
+      haslo: null,
+      proby: 0,
+      zwyciezca: null,
+      powodKonca: "",
+      timerUsuniecia: null
+    };
+    pokoje.set(kod, pokoj);
+  }
+  clearTimeout(pokoj.timerUsuniecia);
+  return pokoj;
+}
+
+function aktywniUczestnicy(pokoj) {
+  return [...pokoj.uczestnicy.values()].filter((u) => u.polaczony);
+}
+
+function czlonkowie(pokoj, druzyna) {
+  return aktywniUczestnicy(pokoj).filter((u) => u.druzyna === druzyna);
+}
+
+function lektorDruzyny(pokoj, druzyna) {
+  return czlonkowie(pokoj, druzyna).find((u) => u.rola === "lektor");
+}
+
+/** Losuje drużyny i po jednym lektorze w każdej spośród połączonych uczestników. */
+function losujSklady(pokoj) {
+  for (const u of pokoj.uczestnicy.values()) {
+    u.druzyna = null;
+    u.rola = "gracz";
+  }
+  const kolejnosc = przetasuj(aktywniUczestnicy(pokoj));
+  const pierwsza = Math.random() < 0.5 ? "czerwoni" : "niebiescy";
+  kolejnosc.forEach((u, i) => (u.druzyna = i % 2 === 0 ? pierwsza : PRZECIWNIK[pierwsza]));
+  for (const druzyna of ["czerwoni", "niebiescy"]) {
+    const sklad = czlonkowie(pokoj, druzyna);
+    if (sklad.length) sklad[0].rola = "lektor";
+  }
+}
+
+/** Dołączający w trakcie gry trafia do mniej licznej drużyny. */
+function przydzielDoDruzyny(pokoj, uczestnik) {
+  const cz = czlonkowie(pokoj, "czerwoni").length;
+  const ni = czlonkowie(pokoj, "niebiescy").length;
+  uczestnik.druzyna = cz === ni ? (Math.random() < 0.5 ? "czerwoni" : "niebiescy") : cz < ni ? "czerwoni" : "niebiescy";
+  uczestnik.rola = lektorDruzyny(pokoj, uczestnik.druzyna) ? "gracz" : "lektor";
+}
+
+/** Gdy lektor wyjdzie, jego rolę przejmuje losowy gracz z drużyny. */
+function uzupelnijLektorow(pokoj) {
+  if (pokoj.faza !== "gra") return;
+  for (const druzyna of ["czerwoni", "niebiescy"]) {
+    if (lektorDruzyny(pokoj, druzyna)) continue;
+    const kandydaci = czlonkowie(pokoj, druzyna);
+    if (kandydaci.length) przetasuj(kandydaci)[0].rola = "lektor";
+  }
+}
+
 function nowaPartia(pokoj) {
+  losujSklady(pokoj);
   const zaczyna = Math.random() < 0.5 ? "czerwoni" : "niebiescy";
   const role = przetasuj([
     ...Array(9).fill(zaczyna),
@@ -42,45 +115,30 @@ function nowaPartia(pokoj) {
     ...Array(7).fill("neutral"),
     "zabojca"
   ]);
-  const slowa = przetasuj(SLOWA).slice(0, 25);
-
-  pokoj.karty = slowa.map((slowo, i) => ({ slowo, rola: role[i], odkryta: false }));
+  pokoj.karty = przetasuj(SLOWA).slice(0, 25).map((slowo, i) => ({ slowo, rola: role[i], odkryta: false }));
+  pokoj.faza = "gra";
   pokoj.tura = zaczyna;
   pokoj.haslo = null;
   pokoj.proby = 0;
   pokoj.zwyciezca = null;
   pokoj.powodKonca = "";
-  pokoj.historia = [`Nowa gra. Zaczynają ${NAZWA[zaczyna]}.`];
-}
-
-function pobierzPokoj(kod) {
-  let pokoj = pokoje.get(kod);
-  if (!pokoj) {
-    pokoj = { kod, gracze: new Set(), timerUsuniecia: null };
-    nowaPartia(pokoj);
-    pokoje.set(kod, pokoj);
-  }
-  clearTimeout(pokoj.timerUsuniecia);
-  return pokoj;
 }
 
 function pozostale(pokoj, druzyna) {
   return pokoj.karty.filter((k) => k.rola === druzyna && !k.odkryta).length;
 }
 
-function lektorDruzyny(pokoj, druzyna) {
-  return [...pokoj.gracze].find((g) => g.dane.rola === "lektor" && g.dane.druzyna === druzyna);
-}
-
-/** Stan widziany przez konkretnego gracza – mapę kart dostają tylko lektorzy (lub wszyscy po końcu gry). */
+/** Stan widziany przez konkretnego klienta – mapę kart dostają tylko lektorzy (lub wszyscy po końcu gry). */
 function stanDla(pokoj, klient) {
-  const { rola, druzyna } = klient.dane;
-  const widziMape = rola === "lektor" || pokoj.zwyciezca !== null;
+  const ja = klient.uczestnik || { nick: klient.nick, rola: "plansza", druzyna: null, punkty: 0 };
+  const widziMape = ja.rola === "lektor" || pokoj.zwyciezca !== null;
 
   return {
     typ: "stan",
-    ja: klient.dane,
+    ja: { nick: ja.nick, rola: ja.rola, druzyna: ja.druzyna, punkty: ja.punkty },
     kod: pokoj.kod,
+    faza: pokoj.faza,
+    minGraczy: MIN_GRACZY,
     karty: pokoj.karty.map((k) => ({
       slowo: k.slowo,
       odkryta: k.odkryta,
@@ -92,14 +150,10 @@ function stanDla(pokoj, klient) {
     zwyciezca: pokoj.zwyciezca,
     powodKonca: pokoj.powodKonca,
     pozostale: { czerwoni: pozostale(pokoj, "czerwoni"), niebiescy: pozostale(pokoj, "niebiescy") },
-    historia: pokoj.historia.slice(-30),
-    gracze: [...pokoj.gracze].map((g) => g.dane),
-    mojaDruzynaGra: druzyna === pokoj.tura
+    ranking: [...pokoj.uczestnicy.values()]
+      .sort((a, b) => b.punkty - a.punkty)
+      .map((u) => ({ nick: u.nick, punkty: u.punkty, druzyna: u.druzyna, rola: u.rola, polaczony: u.polaczony }))
   };
-}
-
-function rozeslij(pokoj) {
-  for (const klient of pokoj.gracze) wyslij(klient, stanDla(pokoj, klient));
 }
 
 function wyslij(klient, wiadomosc) {
@@ -108,6 +162,10 @@ function wyslij(klient, wiadomosc) {
 
 function blad(klient, tekst) {
   wyslij(klient, { typ: "blad", tekst });
+}
+
+function rozeslij(pokoj) {
+  for (const klient of pokoj.klienci) wyslij(klient, stanDla(pokoj, klient));
 }
 
 function zmienTure(pokoj) {
@@ -120,20 +178,25 @@ function zakonczGre(pokoj, zwyciezca, powod) {
   pokoj.zwyciezca = zwyciezca;
   pokoj.powodKonca = powod;
   pokoj.haslo = null;
-  pokoj.historia.push(`Koniec gry – wygrywają ${NAZWA[zwyciezca]}. ${powod}`);
+  for (const u of czlonkowie(pokoj, zwyciezca)) u.punkty += PUNKTY_ZA_WYGRANA;
 }
 
 function czyMozeZgadywac(pokoj, klient) {
-  const { rola, druzyna } = klient.dane;
-  if (rola === "plansza") return true;
-  return rola === "gracz" && druzyna === pokoj.tura;
+  if (!klient.uczestnik) return true; // wspólny ekran
+  return klient.uczestnik.rola === "gracz" && klient.uczestnik.druzyna === pokoj.tura;
 }
 
 const akcje = {
+  start(pokoj, klient) {
+    if (pokoj.faza !== "lobby") return;
+    if (aktywniUczestnicy(pokoj).length < MIN_GRACZY) return blad(klient, `Potrzeba co najmniej ${MIN_GRACZY} graczy.`);
+    nowaPartia(pokoj);
+  },
+
   haslo(pokoj, klient, { slowo, liczba }) {
-    const { rola, druzyna } = klient.dane;
-    if (pokoj.zwyciezca) return blad(klient, "Gra się zakończyła.");
-    if (rola !== "lektor" || druzyna !== pokoj.tura) return blad(klient, "Hasło podaje lektor drużyny, która ma turę.");
+    const u = klient.uczestnik;
+    if (pokoj.faza !== "gra" || pokoj.zwyciezca) return;
+    if (!u || u.rola !== "lektor" || u.druzyna !== pokoj.tura) return blad(klient, "Hasło podaje lektor drużyny, która ma turę.");
     if (pokoj.haslo) return blad(klient, "Hasło w tej turze zostało już podane.");
 
     slowo = String(slowo || "").trim();
@@ -147,11 +210,10 @@ const akcje = {
     pokoj.haslo = { slowo: slowo.toUpperCase(), liczba };
     // Liczba 0 oznacza „bez ograniczeń” – drużyna zgaduje, dopóki trafia.
     pokoj.proby = liczba === 0 ? 25 : liczba + 1;
-    pokoj.historia.push(`${NAZWA[druzyna]} (${klient.dane.nick}): hasło „${pokoj.haslo.slowo}” – ${liczba}`);
   },
 
   odkryj(pokoj, klient, { indeks }) {
-    if (pokoj.zwyciezca) return blad(klient, "Gra się zakończyła.");
+    if (pokoj.faza !== "gra" || pokoj.zwyciezca) return;
     if (!czyMozeZgadywac(pokoj, klient)) return blad(klient, "Teraz zgaduje druga drużyna.");
     if (!pokoj.haslo) return blad(klient, "Poczekaj, aż lektor poda hasło.");
     const karta = pokoj.karty[indeks];
@@ -159,15 +221,16 @@ const akcje = {
 
     karta.odkryta = true;
     const druzyna = pokoj.tura;
-    const kto = `${NAZWA[druzyna]} (${klient.dane.nick})`;
 
     if (karta.rola === "zabojca") {
-      pokoj.historia.push(`${kto}: ${karta.slowo} – ZABÓJCA ☠`);
       return zakonczGre(pokoj, PRZECIWNIK[druzyna], `${NAZWA[druzyna]} trafili na zabójcę („${karta.slowo}”).`);
     }
 
-    const opis = { [druzyna]: "✔", [PRZECIWNIK[druzyna]]: "słowo przeciwników", neutral: "neutralne" }[karta.rola];
-    pokoj.historia.push(`${kto}: ${karta.slowo} – ${opis}`);
+    if (karta.rola === druzyna) {
+      if (klient.uczestnik) klient.uczestnik.punkty += PUNKTY_ZA_TRAFIENIE;
+      const lektor = lektorDruzyny(pokoj, druzyna);
+      if (lektor) lektor.punkty += PUNKTY_LEKTORA_ZA_TRAFIENIE;
+    }
 
     for (const d of ["czerwoni", "niebiescy"]) {
       if (pozostale(pokoj, d) === 0) return zakonczGre(pokoj, d, `${NAZWA[d]} odkryli wszystkie swoje słowa.`);
@@ -179,76 +242,81 @@ const akcje = {
   },
 
   koniecTury(pokoj, klient) {
-    if (pokoj.zwyciezca || !pokoj.haslo) return;
-    if (!czyMozeZgadywac(pokoj, klient)) return blad(klient, "Turę kończy drużyna, która zgaduje.");
-    pokoj.historia.push(`${NAZWA[pokoj.tura]} kończą turę.`);
+    if (pokoj.faza !== "gra" || pokoj.zwyciezca || !pokoj.haslo) return;
+    if (!czyMozeZgadywac(pokoj, klient)) return;
     zmienTure(pokoj);
   },
 
-  nowaGra(pokoj) {
+  nowaGra(pokoj, klient) {
+    if (!pokoj.zwyciezca) return;
+    if (aktywniUczestnicy(pokoj).length < MIN_GRACZY) return blad(klient, `Potrzeba co najmniej ${MIN_GRACZY} graczy.`);
     nowaPartia(pokoj);
-  },
-
-  zmienRole(pokoj, klient, dane) {
-    const wynik = ustawRole(pokoj, klient, dane);
-    if (wynik) return blad(klient, wynik);
   }
 };
 
-/** Zwraca komunikat błędu albo null, gdy rola została ustawiona. */
-function ustawRole(pokoj, klient, { druzyna, rola }) {
-  if (!ROLE_GRACZA.includes(rola)) return "Nieznana rola.";
-  if (rola !== "plansza" && !PRZECIWNIK[druzyna]) return "Wybierz drużynę.";
-  if (rola === "lektor") {
-    const obecny = lektorDruzyny(pokoj, druzyna);
-    if (obecny && obecny !== klient) return `Drużyna ${NAZWA[druzyna]} ma już lektora (${obecny.dane.nick}).`;
-  }
-  klient.dane.rola = rola;
-  klient.dane.druzyna = rola === "plansza" ? null : druzyna;
-  return null;
-}
-
-function obsluzDolaczenie(klient, { pokoj: kod, nick, druzyna, rola }) {
+function obsluzDolaczenie(klient, { pokoj: kod, nick, ekran }) {
   kod = String(kod || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
   nick = String(nick || "").trim().slice(0, 20);
   if (!kod) return blad(klient, "Podaj kod pokoju.");
-  if (!nick) return blad(klient, "Podaj swój nick.");
+  if (!ekran && !nick) return blad(klient, "Podaj swój nick.");
 
   const pokoj = pobierzPokoj(kod);
-
-  // Ten sam nick w pokoju = ten sam gracz po odświeżeniu strony – zastępujemy stare połączenie.
-  for (const inny of pokoj.gracze) {
-    if (inny !== klient && inny.dane.nick.toLowerCase() === nick.toLowerCase()) {
-      pokoj.gracze.delete(inny);
-      inny.pokoj = null;
-      inny.terminate();
-    }
-  }
-
-  klient.dane = { nick, druzyna: null, rola: "gracz" };
-  const problem = ustawRole(pokoj, klient, { druzyna, rola });
-  if (problem) {
-    if (pokoj.gracze.size === 0) usunPokojPozniej(pokoj);
-    return blad(klient, problem);
-  }
-
   klient.pokoj = pokoj;
-  pokoj.gracze.add(klient);
+  pokoj.klienci.add(klient);
+
+  if (ekran) {
+    klient.nick = "Wspólny ekran";
+    return rozeslij(pokoj);
+  }
+
+  const klucz = nick.toLowerCase();
+  let uczestnik = pokoj.uczestnicy.get(klucz);
+  if (uczestnik) {
+    // Ten sam nick = ten sam gracz po odświeżeniu strony – zastępujemy stare połączenie.
+    for (const inny of pokoj.klienci) {
+      if (inny !== klient && inny.uczestnik === uczestnik) {
+        pokoj.klienci.delete(inny);
+        inny.pokoj = null;
+        inny.terminate();
+      }
+    }
+  } else {
+    uczestnik = { nick, druzyna: null, rola: "gracz", punkty: 0, polaczony: false };
+    pokoj.uczestnicy.set(klucz, uczestnik);
+  }
+
+  uczestnik.polaczony = true;
+  klient.uczestnik = uczestnik;
+  // Lektor, który wrócił po tym, jak jego rolę przejął ktoś inny, zostaje graczem.
+  const innyLektor = czlonkowie(pokoj, uczestnik.druzyna).some((u) => u !== uczestnik && u.rola === "lektor");
+  if (uczestnik.rola === "lektor" && innyLektor) uczestnik.rola = "gracz";
+  if (pokoj.faza === "gra" && !uczestnik.druzyna) przydzielDoDruzyny(pokoj, uczestnik);
+  uzupelnijLektorow(pokoj);
   rozeslij(pokoj);
 }
 
 function usunPokojPozniej(pokoj) {
   clearTimeout(pokoj.timerUsuniecia);
   pokoj.timerUsuniecia = setTimeout(() => {
-    if (pokoj.gracze.size === 0) pokoje.delete(pokoj.kod);
+    if (pokoj.klienci.size === 0) pokoje.delete(pokoj.kod);
   }, CZAS_ZYCIA_PUSTEGO_POKOJU_MS);
 }
 
 function obsluzRozlaczenie(klient) {
   const pokoj = klient.pokoj;
   if (!pokoj) return;
-  pokoj.gracze.delete(klient);
-  if (pokoj.gracze.size === 0) usunPokojPozniej(pokoj);
+  pokoj.klienci.delete(klient);
+  klient.pokoj = null;
+
+  const u = klient.uczestnik;
+  if (u && ![...pokoj.klienci].some((k) => k.uczestnik === u)) {
+    u.polaczony = false;
+    uzupelnijLektorow(pokoj);
+    // W lobby osoby, które wyszły, nie zajmują miejsca na liście.
+    if (pokoj.faza === "lobby") pokoj.uczestnicy.delete(u.nick.toLowerCase());
+  }
+
+  if (pokoj.klienci.size === 0) usunPokojPozniej(pokoj);
   else rozeslij(pokoj);
 }
 
@@ -290,8 +358,8 @@ wss.on("connection", (klient) => {
     }
 
     if (wiadomosc.typ === "dolacz") {
-      if (klient.pokoj) obsluzRozlaczenie(klient);
-      klient.pokoj = null;
+      obsluzRozlaczenie(klient);
+      klient.uczestnik = null;
       return obsluzDolaczenie(klient, wiadomosc);
     }
 
