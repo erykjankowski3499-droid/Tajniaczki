@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tajniaczki</title>
+<meta name="claude:search" content="Polska gra słowna dla dwóch drużyn: na planszy 25 słów, lektor każdej drużyny podaje jedno hasło i liczbę, a drużyna odgaduje pasujące słowa. Czerwoni kontra Niebiescy, karty neutralne i zabójca. Gra imprezowa w stylu tajnych agentów.">
 <style>
   :root {
     --czerwoni: #d64545;
@@ -137,6 +138,7 @@
 
     <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
       <button class="jasny" id="widokLektora">👁 Widok lektora</button>
+      <input type="text" id="kodWejscie" placeholder="Kod gry (opcjonalnie)" maxlength="12" style="width:160px">
       <button class="jasny" id="nowaGra">Nowa gra</button>
     </div>
   </div>
@@ -162,7 +164,7 @@
       Neutralne słowo lub słowo przeciwnika kończy turę. Zabójca oznacza natychmiastową przegraną.</p>
     <p>Wygrywa drużyna, która pierwsza odkryje wszystkie swoje słowa. Zaczynająca drużyna ma 9 słów, druga 8.</p>
     <p><b>Gra na kilku urządzeniach:</b> lektorzy mogą otworzyć tę samą stronę na telefonie z tym samym
-      kodem gry (przycisk „Nowa gra” → wpisz kod) i włączyć widok lektora tylko u siebie.</p>
+      kodem gry (wpisz kod w pole obok „Nowa gra” i kliknij przycisk) i włączyć widok lektora tylko u siebie.</p>
   </details>
 </main>
 
@@ -418,9 +420,9 @@ el("koniecTury").addEventListener("click", () => {
 });
 el("widokLektora").addEventListener("click", () => ustawWidokLektora(!widokLektora));
 el("nowaGra").addEventListener("click", () => {
-  const kod = prompt("Kod gry (zostaw puste, aby wylosować nowy):", "");
-  if (kod === null) return;
-  rozpocznijGre(kod.trim().toUpperCase() || losowyKod());
+  const kod = el("kodWejscie").value.trim().toUpperCase();
+  el("kodWejscie").value = "";
+  rozpocznijGre(kod || losowyKod());
 });
 el("zagrajPonownie").addEventListener("click", () => rozpocznijGre(losowyKod()));
 
