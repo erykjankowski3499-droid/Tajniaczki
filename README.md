@@ -5,8 +5,11 @@ Każda drużyna ma lektora, który jednym słowem naprowadza swoją drużynę na
 
 ## Jak zagrać
 
-1. Na laptopie / TV otwórz stronę i kliknij **„To jest wspólny ekran”** – pojawi się kod pokoju i kod QR.
-2. Znajomi skanują QR telefonem, wpisują pseudonim i trafiają do poczekalni.
+Serwer działa na Railway, a cała gra toczy się na telefonach (laptop może dołączyć jak zwykły gracz).
+
+1. Pierwsza osoba wpisuje pseudonim, klika **„Nowy”** i **„Dołącz”** – zakłada pokój i zostaje gospodarzem 👑.
+2. W poczekalni każdy telefon pokazuje kod QR pokoju. Pozostali klikają **„📷 Skanuj kod QR”**
+   (albo skanują kod zwykłym aparatem / wpisują kod ręcznie).
 3. Gdy są co najmniej 4 osoby, klikacie **„Losuj drużyny i zacznij”** – gra losuje drużyny i lektorów.
 4. Lektor drużyny, która ma turę, wpisuje jedno słowo i liczbę pasujących kart. Hasło widzą wszyscy.
 5. Gracze dotykają słów, żeby je zaproponować drużynie (widać, kto co wskazał), i odkrywają je przyciskiem „Odkryj”.
@@ -23,10 +26,11 @@ Hasło nie może być słowem z planszy ani jego częścią (np. „KOTEK” prz
 - +1 dla lektora tej drużyny za każde takie słowo,
 - +2 dla każdego członka drużyny, która wygrała.
 
-## Wspólny ekran
+## Menu (☰ w nagłówku)
 
-Kod pokoju i QR, lista graczy z punktami, wyrzucanie graczy, czas na turę (bez limitu / 1–3 min),
-przerwanie gry z nowym losowaniem i zerowanie punktów.
+- dla wszystkich: kod QR do zaproszenia znajomych, zmiana pseudonimu, lista graczy z punktami, **wyjście z pokoju**,
+- dla gospodarza 👑: wyrzucanie graczy, czas na turę (bez limitu / 1–3 min), przerwanie gry z nowym losowaniem,
+  zerowanie punktów. Gdy gospodarz wyjdzie, jego rolę przejmuje inny gracz.
 
 ## Uruchomienie lokalne
 

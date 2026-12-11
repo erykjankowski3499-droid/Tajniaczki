@@ -7,6 +7,7 @@ const SLOWA = require("./slowa");
 
 const PORT = process.env.PORT || 3000;
 const KATALOG_PUBLICZNY = path.join(__dirname, "public");
+const SCIEZKA_JSQR = require.resolve("jsqr/dist/jsQR.js");
 const CZAS_ZYCIA_PUSTEGO_POKOJU_MS = 30 * 60 * 1000;
 const INTERWAL_PING_MS = 25 * 1000;
 const MIN_GRACZY = 4;
@@ -61,6 +62,8 @@ function pobierzPokoj(kod) {
       // Wskazania graczy zgadującej drużyny: indeks karty -> nicki.
       wskazania: {},
       ustawienia: { czasTury: 0 },
+      // Gospodarz (założyciel pokoju) może wyrzucać graczy, zmieniać ustawienia i restartować grę.
+      gospodarz: null,
       koniecCzasu: null,
       timerTury: null,
       timerUsuniecia: null
@@ -169,13 +172,24 @@ function pozostale(pokoj, druzyna) {
 }
 
 /** Stan widziany przez konkretnego klienta – mapę kart dostają tylko lektorzy (lub wszyscy po końcu gry). */
+/** Gdy gospodarz wyjdzie lub się rozłączy, jego uprawnienia przejmuje inny połączony gracz. */
+function uzupelnijGospodarza(pokoj) {
+  const g = pokoj.gospodarz;
+  if (g && g.polaczony && pokoj.uczestnicy.has(g.nick.toLowerCase())) return;
+  pokoj.gospodarz = aktywniUczestnicy(pokoj)[0] || null;
+}
+
+function czyGospodarz(pokoj, klient) {
+  return !!klient.uczestnik && pokoj.gospodarz === klient.uczestnik;
+}
+
 function stanDla(pokoj, klient) {
-  const ja = klient.uczestnik || { nick: klient.nick, rola: "plansza", druzyna: null, punkty: 0 };
+  const ja = klient.uczestnik;
   const widziMape = ja.rola === "lektor" || pokoj.zwyciezca !== null;
 
   return {
     typ: "stan",
-    ja: { nick: ja.nick, rola: ja.rola, druzyna: ja.druzyna, punkty: ja.punkty },
+    ja: { nick: ja.nick, rola: ja.rola, druzyna: ja.druzyna, punkty: ja.punkty, gospodarz: pokoj.gospodarz === ja },
     kod: pokoj.kod,
     faza: pokoj.faza,
     minGraczy: MIN_GRACZY,
@@ -196,7 +210,14 @@ function stanDla(pokoj, klient) {
     pozostale: { czerwoni: pozostale(pokoj, "czerwoni"), niebiescy: pozostale(pokoj, "niebiescy") },
     ranking: [...pokoj.uczestnicy.values()]
       .sort((a, b) => b.punkty - a.punkty)
-      .map((u) => ({ nick: u.nick, punkty: u.punkty, druzyna: u.druzyna, rola: u.rola, polaczony: u.polaczony }))
+      .map((u) => ({
+        nick: u.nick,
+        punkty: u.punkty,
+        druzyna: u.druzyna,
+        rola: u.rola,
+        polaczony: u.polaczony,
+        gospodarz: pokoj.gospodarz === u
+      }))
   };
 }
 
@@ -213,7 +234,9 @@ function blad(klient, tekst) {
 }
 
 function rozeslij(pokoj) {
-  for (const klient of pokoj.klienci) wyslij(klient, stanDla(pokoj, klient));
+  for (const klient of pokoj.klienci) {
+    if (klient.uczestnik) wyslij(klient, stanDla(pokoj, klient));
+  }
 }
 
 function zmienTure(pokoj) {
@@ -234,12 +257,8 @@ function zakonczGre(pokoj, zwyciezca, powod) {
   for (const u of czlonkowie(pokoj, zwyciezca)) u.punkty += PUNKTY_ZA_WYGRANA;
 }
 
-function nazwaKlienta(klient) {
-  return klient.uczestnik ? klient.uczestnik.nick : "Ekran";
-}
-
 function czyMozeZgadywac(pokoj, klient) {
-  if (!klient.uczestnik) return true; // wspólny ekran
+  if (!klient.uczestnik) return false;
   return klient.uczestnik.rola === "gracz" && klient.uczestnik.druzyna === pokoj.tura;
 }
 
@@ -278,7 +297,7 @@ const akcje = {
     const karta = pokoj.karty[indeks];
     if (!karta || karta.odkryta) return;
 
-    const nick = nazwaKlienta(klient);
+    const nick = klient.uczestnik.nick;
     const lista = pokoj.wskazania[indeks] || [];
     pokoj.wskazania[indeks] = lista.includes(nick) ? lista.filter((n) => n !== nick) : [...lista, nick];
     if (!pokoj.wskazania[indeks].length) delete pokoj.wskazania[indeks];
@@ -300,7 +319,7 @@ const akcje = {
     }
 
     if (karta.rola === druzyna) {
-      if (klient.uczestnik) klient.uczestnik.punkty += PUNKTY_ZA_TRAFIENIE;
+      klient.uczestnik.punkty += PUNKTY_ZA_TRAFIENIE;
       const lektor = lektorDruzyny(pokoj, druzyna);
       if (lektor) lektor.punkty += PUNKTY_LEKTORA_ZA_TRAFIENIE;
     }
@@ -320,23 +339,18 @@ const akcje = {
     zmienTure(pokoj);
   },
 
-  /** Wspólny ekran może wyrzucić gracza z pokoju. */
+  /** Gospodarz może wyrzucić gracza z pokoju. */
   wyrzuc(pokoj, klient, { nick }) {
-    if (klient.uczestnik) return blad(klient, "Wyrzucać graczy można tylko ze wspólnego ekranu.");
-    const klucz = String(nick || "").toLowerCase();
-    const uczestnik = pokoj.uczestnicy.get(klucz);
-    if (!uczestnik) return;
+    if (!czyGospodarz(pokoj, klient)) return blad(klient, "Wyrzucać graczy może tylko gospodarz pokoju.");
+    const uczestnik = pokoj.uczestnicy.get(String(nick || "").toLowerCase());
+    if (!uczestnik || uczestnik === klient.uczestnik) return;
+    usunUczestnika(pokoj, uczestnik, "wyrzucony");
+  },
 
-    pokoj.uczestnicy.delete(klucz);
-    for (const inny of [...pokoj.klienci]) {
-      if (inny.uczestnik !== uczestnik) continue;
-      wyslij(inny, { typ: "wyrzucony" });
-      pokoj.klienci.delete(inny);
-      inny.pokoj = null;
-      inny.uczestnik = null;
-      inny.close();
-    }
-    uzupelnijLektorow(pokoj);
+  /** Gracz sam opuszcza pokój – może potem dołączyć do innego. */
+  wyjdz(pokoj, klient) {
+    if (!klient.uczestnik) return;
+    usunUczestnika(pokoj, klient.uczestnik, "wyszedl");
   },
 
   zmienNick(pokoj, klient, { nick }) {
@@ -353,9 +367,9 @@ const akcje = {
     pokoj.uczestnicy.set(klucz, u);
   },
 
-  /** Czas na turę – w poczekalni może go zmienić każdy, w trakcie gry tylko wspólny ekran. */
+  /** Czas na turę – zmienia gospodarz. */
   ustawienia(pokoj, klient, { czasTury }) {
-    if (pokoj.faza === "gra" && klient.uczestnik) return blad(klient, "W trakcie gry ustawienia zmienia wspólny ekran.");
+    if (!czyGospodarz(pokoj, klient)) return blad(klient, "Ustawienia zmienia gospodarz pokoju.");
     czasTury = Number(czasTury);
     if (!DOZWOLONE_CZASY_TURY.includes(czasTury)) return;
     pokoj.ustawienia.czasTury = czasTury;
@@ -363,32 +377,46 @@ const akcje = {
   },
 
   zerujPunkty(pokoj, klient) {
-    if (klient.uczestnik) return blad(klient, "Punkty zeruje wspólny ekran.");
+    if (!czyGospodarz(pokoj, klient)) return blad(klient, "Punkty zeruje gospodarz pokoju.");
     for (const u of pokoj.uczestnicy.values()) u.punkty = 0;
   },
 
   nowaGra(pokoj, klient) {
-    // Przerwać trwającą partię może tylko wspólny ekran; po zakończeniu – każdy.
-    if (!pokoj.zwyciezca && klient.uczestnik) return;
+    // Przerwać trwającą partię może tylko gospodarz; po zakończeniu – każdy.
+    if (!pokoj.zwyciezca && !czyGospodarz(pokoj, klient)) return blad(klient, "Grę przerywa gospodarz pokoju.");
     if (aktywniUczestnicy(pokoj).length < MIN_GRACZY) return blad(klient, `Potrzeba co najmniej ${MIN_GRACZY} graczy.`);
     nowaPartia(pokoj);
   }
 };
 
-function obsluzDolaczenie(klient, { pokoj: kod, nick, ekran }) {
+/** Usuwa gracza z pokoju (wyrzucenie lub wyjście) i zamyka jego połączenia z tym pokojem. */
+function usunUczestnika(pokoj, uczestnik, powod) {
+  pokoj.uczestnicy.delete(uczestnik.nick.toLowerCase());
+  for (const inny of [...pokoj.klienci]) {
+    if (inny.uczestnik !== uczestnik) continue;
+    wyslij(inny, { typ: powod });
+    pokoj.klienci.delete(inny);
+    inny.pokoj = null;
+    inny.uczestnik = null;
+  }
+  for (const wskazujacy of Object.keys(pokoj.wskazania)) {
+    pokoj.wskazania[wskazujacy] = pokoj.wskazania[wskazujacy].filter((n) => n !== uczestnik.nick);
+    if (!pokoj.wskazania[wskazujacy].length) delete pokoj.wskazania[wskazujacy];
+  }
+  uzupelnijLektorow(pokoj);
+  uzupelnijGospodarza(pokoj);
+  if (pokoj.klienci.size === 0) usunPokojPozniej(pokoj);
+}
+
+function obsluzDolaczenie(klient, { pokoj: kod, nick }) {
   kod = String(kod || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
   nick = String(nick || "").trim().slice(0, 20);
   if (!kod) return blad(klient, "Podaj kod pokoju.");
-  if (!ekran && !nick) return blad(klient, "Podaj swój nick.");
+  if (!nick) return blad(klient, "Podaj swój pseudonim.");
 
   const pokoj = pobierzPokoj(kod);
   klient.pokoj = pokoj;
   pokoj.klienci.add(klient);
-
-  if (ekran) {
-    klient.nick = "Wspólny ekran";
-    return rozeslij(pokoj);
-  }
 
   const klucz = nick.toLowerCase();
   let uczestnik = pokoj.uczestnicy.get(klucz);
@@ -413,6 +441,7 @@ function obsluzDolaczenie(klient, { pokoj: kod, nick, ekran }) {
   if (uczestnik.rola === "lektor" && innyLektor) uczestnik.rola = "gracz";
   if (pokoj.faza === "gra" && !uczestnik.druzyna) przydzielDoDruzyny(pokoj, uczestnik);
   uzupelnijLektorow(pokoj);
+  uzupelnijGospodarza(pokoj);
   rozeslij(pokoj);
 }
 
@@ -435,6 +464,7 @@ function obsluzRozlaczenie(klient) {
   if (u && ![...pokoj.klienci].some((k) => k.uczestnik === u)) {
     u.polaczony = false;
     uzupelnijLektorow(pokoj);
+    uzupelnijGospodarza(pokoj);
     // W lobby osoby, które wyszły, nie zajmują miejsca na liście.
     if (pokoj.faza === "lobby") pokoj.uczestnicy.delete(u.nick.toLowerCase());
   }
@@ -448,6 +478,18 @@ const serwer = http.createServer((req, res) => {
   if (sciezkaUrl === "/zdrowie") {
     res.writeHead(200, { "Content-Type": "text/plain" });
     return res.end("ok");
+  }
+
+  // Biblioteka do odczytu kodów QR z aparatu (skaner w aplikacji).
+  if (sciezkaUrl === "/jsqr.js") {
+    return fs.readFile(SCIEZKA_JSQR, (err, dane) => {
+      if (err) {
+        res.writeHead(404);
+        return res.end();
+      }
+      res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "public, max-age=86400" });
+      res.end(dane);
+    });
   }
 
   if (sciezkaUrl === "/qr.svg") {
