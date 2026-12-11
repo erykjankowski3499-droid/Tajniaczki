@@ -2,6 +2,7 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const { WebSocketServer } = require("ws");
+const QRCode = require("qrcode");
 const SLOWA = require("./slowa");
 
 const PORT = process.env.PORT || 3000;
@@ -160,8 +161,12 @@ function wyslij(klient, wiadomosc) {
   if (klient.readyState === klient.OPEN) klient.send(JSON.stringify(wiadomosc));
 }
 
+const BLAD = Symbol("blad");
+
+/** Wysyła błąd do klienta; zwraca BLAD, żeby po nieudanej akcji nie rozsyłać stanu (nadpisałby komunikat). */
 function blad(klient, tekst) {
   wyslij(klient, { typ: "blad", tekst });
+  return BLAD;
 }
 
 function rozeslij(pokoj) {
@@ -247,6 +252,39 @@ const akcje = {
     zmienTure(pokoj);
   },
 
+  /** Wspólny ekran może wyrzucić gracza z pokoju. */
+  wyrzuc(pokoj, klient, { nick }) {
+    if (klient.uczestnik) return blad(klient, "Wyrzucać graczy można tylko ze wspólnego ekranu.");
+    const klucz = String(nick || "").toLowerCase();
+    const uczestnik = pokoj.uczestnicy.get(klucz);
+    if (!uczestnik) return;
+
+    pokoj.uczestnicy.delete(klucz);
+    for (const inny of [...pokoj.klienci]) {
+      if (inny.uczestnik !== uczestnik) continue;
+      wyslij(inny, { typ: "wyrzucony" });
+      pokoj.klienci.delete(inny);
+      inny.pokoj = null;
+      inny.uczestnik = null;
+      inny.close();
+    }
+    uzupelnijLektorow(pokoj);
+  },
+
+  zmienNick(pokoj, klient, { nick }) {
+    const u = klient.uczestnik;
+    if (!u) return;
+    nick = String(nick || "").trim().slice(0, 20);
+    if (!nick) return blad(klient, "Pseudonim nie może być pusty.");
+    const klucz = nick.toLowerCase();
+    const zajety = pokoj.uczestnicy.get(klucz);
+    if (zajety && zajety !== u) return blad(klient, "Ten pseudonim jest już zajęty.");
+
+    pokoj.uczestnicy.delete(u.nick.toLowerCase());
+    u.nick = nick;
+    pokoj.uczestnicy.set(klucz, u);
+  },
+
   nowaGra(pokoj, klient) {
     if (!pokoj.zwyciezca) return;
     if (aktywniUczestnicy(pokoj).length < MIN_GRACZY) return blad(klient, `Potrzeba co najmniej ${MIN_GRACZY} graczy.`);
@@ -327,6 +365,20 @@ const serwer = http.createServer((req, res) => {
     return res.end("ok");
   }
 
+  if (sciezkaUrl === "/qr.svg") {
+    const tekst = String(new URL(req.url, "http://x").searchParams.get("tekst") || "").slice(0, 300);
+    return QRCode.toString(tekst, { type: "svg", margin: 1, errorCorrectionLevel: "M" }).then(
+      (svg) => {
+        res.writeHead(200, { "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=3600" });
+        res.end(svg);
+      },
+      () => {
+        res.writeHead(400);
+        res.end();
+      }
+    );
+  }
+
   const plik = path.normalize(path.join(KATALOG_PUBLICZNY, sciezkaUrl === "/" ? "index.html" : sciezkaUrl));
   if (!plik.startsWith(KATALOG_PUBLICZNY)) {
     res.writeHead(403);
@@ -366,8 +418,7 @@ wss.on("connection", (klient) => {
     const pokoj = klient.pokoj;
     const akcja = akcje[wiadomosc.typ];
     if (!pokoj || !akcja) return;
-    akcja(pokoj, klient, wiadomosc);
-    rozeslij(pokoj);
+    if (akcja(pokoj, klient, wiadomosc) !== BLAD) rozeslij(pokoj);
   });
 
   klient.on("close", () => obsluzRozlaczenie(klient));

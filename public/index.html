@@ -144,6 +144,20 @@
   .koniec .lista { text-align: left; margin: 12px 0 18px; }
   .koniec h2 { margin-top: 0; font-size: 2rem; }
 
+  /* Wspólny ekran: kod pokoju, QR i zarządzanie graczami */
+  .qr { display: block; width: 200px; max-width: 100%; margin: 0 auto 12px; background: #fff; border-radius: 8px; }
+  .panel-ekranu { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 20px; align-items: start; margin-top: 12px; }
+  .panel-ekranu .kod-pokoju { margin-top: 0; }
+  .panel-ekranu h3 { margin: 0 0 6px; }
+  button.maly { min-height: 32px; padding: 4px 10px; font-size: .8rem; background: #b33; margin: 0 !important; width: auto !important; }
+  @media (max-width: 600px) { .panel-ekranu { grid-template-columns: 1fr; } }
+
+  /* Zmiana pseudonimu */
+  .ja-rzad { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  #edytujNick { min-height: 32px; padding: 4px 10px; font-size: .8rem; background: #5c554b; }
+  #panelNicku { max-width: 440px; margin: 0 auto 12px; }
+  #panelNicku .rzad input { flex: 1; }
+
   .ukryty { display: none !important; }
 
   @media (max-width: 600px) {
@@ -162,10 +176,22 @@
     <span class="cz">Czerwoni: <span id="zostaloCz">0</span></span>
     <span class="ni">Niebiescy: <span id="zostaloNi">0</span></span>
   </div>
-  <div class="ja" id="ja"></div>
+  <div class="ja-rzad">
+    <div class="ja" id="ja"></div>
+    <button id="edytujNick" class="ukryty" title="Zmień pseudonim">✏️ Pseudonim</button>
+  </div>
 </header>
 
 <main>
+  <section id="panelNicku" class="karta-panel ukryty">
+    <label for="poleNowyNick"><b>Nowy pseudonim</b></label>
+    <div class="rzad" style="margin-top:6px">
+      <input id="poleNowyNick" maxlength="20" autocomplete="nickname">
+      <button id="zapiszNick">Zapisz</button>
+      <button class="jasny" id="anulujNick">Anuluj</button>
+    </div>
+  </section>
+
   <section id="ekranDolaczania" class="karta-panel">
     <h2>Dołącz do gry</h2>
     <label for="poleNick">Twój nick</label>
@@ -187,6 +213,7 @@
     <h2>Poczekalnia</h2>
     <div>Kod pokoju – podaj go znajomym:</div>
     <div class="kod-pokoju" id="kodPoczekalni"></div>
+    <img class="qr ukryty" id="qrPoczekalni" alt="Kod QR do dołączenia">
     <ul class="lista" id="listaPoczekalni"></ul>
     <button id="start">Losuj drużyny i zacznij</button>
     <div class="komunikat" id="komunikatPoczekalni"></div>
@@ -211,6 +238,18 @@
 
     <div class="akcje">
       <button id="koniecTury" class="ukryty">Zakończ turę</button>
+    </div>
+
+    <div class="karta-panel panel-ekranu ukryty" id="panelEkranu">
+      <div>
+        <div style="text-align:center">Dołącz do pokoju:</div>
+        <div class="kod-pokoju" id="kodEkranu"></div>
+        <img class="qr" id="qrEkranu" alt="Kod QR do dołączenia">
+      </div>
+      <div>
+        <h3>Gracze</h3>
+        <ul class="lista" id="listaEkranu"></ul>
+      </div>
     </div>
   </section>
 </main>
@@ -279,8 +318,27 @@
       }
       return;
     }
+    if (w.typ === "wyrzucony") {
+      stan = null;
+      daneDolaczenia = null;
+      pamiec({ nick: "", pokoj: "" });
+      el("poleNick").value = "";
+      pokazEkran("ekranDolaczania");
+      el("wynik").classList.add("ukryty");
+      el("ja").textContent = "";
+      el("edytujNick").classList.add("ukryty");
+      el("koniec").classList.remove("widoczny");
+      el("komunikatDolaczania").textContent = "Zostałeś wyrzucony z pokoju.";
+      return;
+    }
     if (w.typ === "stan") {
       stan = w;
+      // Po zmianie pseudonimu zapamiętujemy nowy, żeby po odświeżeniu wrócić jako ta sama osoba.
+      if (daneDolaczenia && !daneDolaczenia.ekran && daneDolaczenia.nick !== w.ja.nick) {
+        daneDolaczenia.nick = w.ja.nick;
+        pamiec(daneDolaczenia);
+        el("panelNicku").classList.add("ukryty");
+      }
       el("komunikat").textContent = "";
       el("komunikatPoczekalni").textContent = "";
       rysuj();
@@ -306,7 +364,7 @@
     for (const e of ["ekranDolaczania", "ekranPoczekalni", "ekranGry"]) el(e).classList.toggle("ukryty", e !== id);
   }
 
-  function wypelnijListe(lista, gracze, zPunktami) {
+  function wypelnijListe(lista, gracze, zPunktami, zWyrzucaniem = false) {
     lista.innerHTML = "";
     gracze.forEach((g) => {
       const li = document.createElement("li");
@@ -322,12 +380,41 @@
         pkt.textContent = `${g.punkty} pkt`;
         li.appendChild(pkt);
       }
+      if (zWyrzucaniem) {
+        const przycisk = document.createElement("button");
+        przycisk.className = "maly";
+        przycisk.textContent = "Wyrzuć";
+        if (!zPunktami) przycisk.style.marginLeft = "auto";
+        przycisk.addEventListener("click", () => {
+          if (window.confirm(`Wyrzucić gracza ${g.nick}?`)) wyslij({ typ: "wyrzuc", nick: g.nick });
+        });
+        li.appendChild(przycisk);
+      }
       lista.appendChild(li);
     });
   }
 
+  function linkDoPokoju() {
+    return `${location.origin}/#${stan.kod}`;
+  }
+
+  function ustawQr(img) {
+    const src = "/qr.svg?tekst=" + encodeURIComponent(linkDoPokoju());
+    if (img.getAttribute("src") !== src) img.src = src;
+  }
+
+  function rysujPanelEkranu() {
+    const jestemEkranem = stan.ja.rola === "plansza";
+    el("panelEkranu").classList.toggle("ukryty", !jestemEkranem);
+    if (!jestemEkranem) return;
+    el("kodEkranu").textContent = stan.kod;
+    ustawQr(el("qrEkranu"));
+    wypelnijListe(el("listaEkranu"), stan.ranking, true, true);
+  }
+
   function rysujNaglowek() {
     const { ja } = stan;
+    el("edytujNick").classList.toggle("ukryty", ja.rola === "plansza");
     const naglowek = el("ja");
     naglowek.innerHTML = "";
     if (ja.rola === "plansza") {
@@ -351,7 +438,10 @@
       el("wynik").classList.add("ukryty");
       el("kodPoczekalni").textContent = stan.kod;
       const aktywni = stan.ranking.filter((g) => g.polaczony);
-      wypelnijListe(el("listaPoczekalni"), aktywni, false);
+      const jestemEkranem = stan.ja.rola === "plansza";
+      el("qrPoczekalni").classList.toggle("ukryty", !jestemEkranem);
+      if (jestemEkranem) ustawQr(el("qrPoczekalni"));
+      wypelnijListe(el("listaPoczekalni"), aktywni, false, jestemEkranem);
       const brakuje = stan.minGraczy - aktywni.length;
       el("start").disabled = brakuje > 0;
       el("start").textContent = brakuje > 0 ? `Czekam na graczy (brakuje ${brakuje})` : "Losuj drużyny i zacznij";
@@ -367,6 +457,7 @@
     el("zostaloNi").textContent = stan.pozostale.niebiescy;
 
     rysujPasekHasla();
+    rysujPanelEkranu();
 
     // Panel lektora
     el("panelLektora").classList.toggle("ukryty", !jestemLektorem);
@@ -455,6 +546,18 @@
   el("koniecTury").addEventListener("click", () => wyslij({ typ: "koniecTury" }));
   el("zagrajPonownie").addEventListener("click", () => wyslij({ typ: "nowaGra" }));
   el("zamknijKoniec").addEventListener("click", () => el("koniec").classList.remove("widoczny"));
+
+  function zapiszNick() {
+    wyslij({ typ: "zmienNick", nick: el("poleNowyNick").value });
+  }
+  el("edytujNick").addEventListener("click", () => {
+    el("poleNowyNick").value = stan ? stan.ja.nick : "";
+    el("panelNicku").classList.toggle("ukryty");
+    el("poleNowyNick").focus();
+  });
+  el("zapiszNick").addEventListener("click", zapiszNick);
+  el("poleNowyNick").addEventListener("keydown", (e) => e.key === "Enter" && zapiszNick());
+  el("anulujNick").addEventListener("click", () => el("panelNicku").classList.add("ukryty"));
 
   // Start: wypełnij formularz zapamiętanymi danymi; kod pokoju z linku ma pierwszeństwo.
   const zapamietane = pamiec();
