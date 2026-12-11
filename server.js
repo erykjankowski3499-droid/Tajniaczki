@@ -10,6 +10,7 @@ const KATALOG_PUBLICZNY = path.join(__dirname, "public");
 const CZAS_ZYCIA_PUSTEGO_POKOJU_MS = 30 * 60 * 1000;
 const INTERWAL_PING_MS = 25 * 1000;
 const MIN_GRACZY = 4;
+const DOZWOLONE_CZASY_TURY = [0, 60, 90, 120, 180];
 
 const PUNKTY_ZA_TRAFIENIE = 1;
 const PUNKTY_LEKTORA_ZA_TRAFIENIE = 1;
@@ -23,6 +24,7 @@ const TYPY_PLIKOW = {
   ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".svg": "image/svg+xml",
+  ".json": "application/json; charset=utf-8",
   ".png": "image/png",
   ".ico": "image/x-icon"
 };
@@ -54,6 +56,13 @@ function pobierzPokoj(kod) {
       proby: 0,
       zwyciezca: null,
       powodKonca: "",
+      // Hasła podane w bieżącej partii – gracze widzą je pod planszą.
+      hasla: [],
+      // Wskazania graczy zgadującej drużyny: indeks karty -> nicki.
+      wskazania: {},
+      ustawienia: { czasTury: 0 },
+      koniecCzasu: null,
+      timerTury: null,
       timerUsuniecia: null
     };
     pokoje.set(kod, pokoj);
@@ -123,6 +132,36 @@ function nowaPartia(pokoj) {
   pokoj.proby = 0;
   pokoj.zwyciezca = null;
   pokoj.powodKonca = "";
+  pokoj.hasla = [];
+  pokoj.wskazania = {};
+  uruchomZegar(pokoj);
+}
+
+/** Odlicza czas fazy (hasło lektora albo zgadywanie). Po upływie czasu tura przechodzi na przeciwników. */
+function uruchomZegar(pokoj) {
+  clearTimeout(pokoj.timerTury);
+  pokoj.koniecCzasu = null;
+  const sekundy = pokoj.ustawienia.czasTury;
+  if (!sekundy || pokoj.faza !== "gra" || pokoj.zwyciezca) return;
+
+  pokoj.koniecCzasu = Date.now() + sekundy * 1000;
+  pokoj.timerTury = setTimeout(() => {
+    if (pokoj.faza !== "gra" || pokoj.zwyciezca) return;
+    zmienTure(pokoj);
+    rozeslij(pokoj);
+  }, sekundy * 1000);
+}
+
+/** Hasło nie może być słowem z planszy ani jego częścią (np. „KOTEK” przy „KOT”). */
+function kolidujeZPlansza(pokoj, haslo) {
+  const h = haslo.toLowerCase();
+  return pokoj.karty.find((k) => {
+    if (k.odkryta) return false;
+    const s = k.slowo.toLowerCase();
+    if (s === h) return true;
+    const krotsze = s.length < h.length ? s : h;
+    return krotsze.length >= 3 && (h.startsWith(s) || s.startsWith(h));
+  });
 }
 
 function pozostale(pokoj, druzyna) {
@@ -150,6 +189,10 @@ function stanDla(pokoj, klient) {
     proby: pokoj.proby,
     zwyciezca: pokoj.zwyciezca,
     powodKonca: pokoj.powodKonca,
+    hasla: pokoj.hasla,
+    wskazania: pokoj.wskazania,
+    ustawienia: pokoj.ustawienia,
+    pozostaloMs: pokoj.koniecCzasu ? Math.max(0, pokoj.koniecCzasu - Date.now()) : null,
     pozostale: { czerwoni: pozostale(pokoj, "czerwoni"), niebiescy: pozostale(pokoj, "niebiescy") },
     ranking: [...pokoj.uczestnicy.values()]
       .sort((a, b) => b.punkty - a.punkty)
@@ -177,13 +220,22 @@ function zmienTure(pokoj) {
   pokoj.tura = PRZECIWNIK[pokoj.tura];
   pokoj.haslo = null;
   pokoj.proby = 0;
+  pokoj.wskazania = {};
+  uruchomZegar(pokoj);
 }
 
 function zakonczGre(pokoj, zwyciezca, powod) {
   pokoj.zwyciezca = zwyciezca;
   pokoj.powodKonca = powod;
   pokoj.haslo = null;
+  pokoj.wskazania = {};
+  clearTimeout(pokoj.timerTury);
+  pokoj.koniecCzasu = null;
   for (const u of czlonkowie(pokoj, zwyciezca)) u.punkty += PUNKTY_ZA_WYGRANA;
+}
+
+function nazwaKlienta(klient) {
+  return klient.uczestnik ? klient.uczestnik.nick : "Ekran";
 }
 
 function czyMozeZgadywac(pokoj, klient) {
@@ -208,13 +260,28 @@ const akcje = {
     liczba = Number.parseInt(liczba, 10);
     if (!slowo) return blad(klient, "Wpisz hasło.");
     if (/\s/.test(slowo) || slowo.length > 30) return blad(klient, "Hasło musi być jednym słowem.");
-    const naPlanszy = pokoj.karty.some((k) => !k.odkryta && k.slowo.toLowerCase() === slowo.toLowerCase());
-    if (naPlanszy) return blad(klient, "Nie można podać słowa, które leży na planszy.");
+    const kolizja = kolidujeZPlansza(pokoj, slowo);
+    if (kolizja) return blad(klient, `Hasło jest zbyt podobne do słowa z planszy („${kolizja.slowo}”).`);
     if (Number.isNaN(liczba) || liczba < 0 || liczba > 9) return blad(klient, "Podaj liczbę od 0 do 9.");
 
     pokoj.haslo = { slowo: slowo.toUpperCase(), liczba };
     // Liczba 0 oznacza „bez ograniczeń” – drużyna zgaduje, dopóki trafia.
     pokoj.proby = liczba === 0 ? 25 : liczba + 1;
+    pokoj.hasla.push({ druzyna: u.druzyna, slowo: pokoj.haslo.slowo, liczba });
+    uruchomZegar(pokoj);
+  },
+
+  /** Gracz zaznacza kartę, którą proponuje drużynie – widzą to wszyscy. */
+  wskaz(pokoj, klient, { indeks }) {
+    if (pokoj.faza !== "gra" || pokoj.zwyciezca || !pokoj.haslo) return;
+    if (!czyMozeZgadywac(pokoj, klient)) return;
+    const karta = pokoj.karty[indeks];
+    if (!karta || karta.odkryta) return;
+
+    const nick = nazwaKlienta(klient);
+    const lista = pokoj.wskazania[indeks] || [];
+    pokoj.wskazania[indeks] = lista.includes(nick) ? lista.filter((n) => n !== nick) : [...lista, nick];
+    if (!pokoj.wskazania[indeks].length) delete pokoj.wskazania[indeks];
   },
 
   odkryj(pokoj, klient, { indeks }) {
@@ -225,6 +292,7 @@ const akcje = {
     if (!karta || karta.odkryta) return;
 
     karta.odkryta = true;
+    delete pokoj.wskazania[indeks];
     const druzyna = pokoj.tura;
 
     if (karta.rola === "zabojca") {
@@ -285,8 +353,23 @@ const akcje = {
     pokoj.uczestnicy.set(klucz, u);
   },
 
+  /** Czas na turę – w poczekalni może go zmienić każdy, w trakcie gry tylko wspólny ekran. */
+  ustawienia(pokoj, klient, { czasTury }) {
+    if (pokoj.faza === "gra" && klient.uczestnik) return blad(klient, "W trakcie gry ustawienia zmienia wspólny ekran.");
+    czasTury = Number(czasTury);
+    if (!DOZWOLONE_CZASY_TURY.includes(czasTury)) return;
+    pokoj.ustawienia.czasTury = czasTury;
+    if (pokoj.faza === "gra") uruchomZegar(pokoj);
+  },
+
+  zerujPunkty(pokoj, klient) {
+    if (klient.uczestnik) return blad(klient, "Punkty zeruje wspólny ekran.");
+    for (const u of pokoj.uczestnicy.values()) u.punkty = 0;
+  },
+
   nowaGra(pokoj, klient) {
-    if (!pokoj.zwyciezca) return;
+    // Przerwać trwającą partię może tylko wspólny ekran; po zakończeniu – każdy.
+    if (!pokoj.zwyciezca && klient.uczestnik) return;
     if (aktywniUczestnicy(pokoj).length < MIN_GRACZY) return blad(klient, `Potrzeba co najmniej ${MIN_GRACZY} graczy.`);
     nowaPartia(pokoj);
   }
@@ -336,7 +419,9 @@ function obsluzDolaczenie(klient, { pokoj: kod, nick, ekran }) {
 function usunPokojPozniej(pokoj) {
   clearTimeout(pokoj.timerUsuniecia);
   pokoj.timerUsuniecia = setTimeout(() => {
-    if (pokoj.klienci.size === 0) pokoje.delete(pokoj.kod);
+    if (pokoj.klienci.size > 0) return;
+    clearTimeout(pokoj.timerTury);
+    pokoje.delete(pokoj.kod);
   }, CZAS_ZYCIA_PUSTEGO_POKOJU_MS);
 }
 

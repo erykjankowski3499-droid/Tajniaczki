@@ -2,8 +2,14 @@
 <html lang="pl">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2f2a24">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="description" content="Tajniaczki – imprezowa gra słowna dla dwóch drużyn. Lektor jednym słowem naprowadza swoją drużynę na słowa z planszy.">
 <title>Tajniaczki</title>
+<link rel="icon" href="/ikona.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.json">
 <style>
   :root {
     --czerwoni: #d64545;
@@ -14,67 +20,104 @@
     --karta: #fffaf0;
     --tekst: #2b2b2b;
     --zloto: #ffc83d;
+    --ciemny: #2f2a24;
   }
   * { box-sizing: border-box; min-width: 0; }
+  html { -webkit-text-size-adjust: 100%; }
   body {
     margin: 0;
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     background: var(--tlo);
     color: var(--tekst);
+    touch-action: manipulation;
+    padding-bottom: env(safe-area-inset-bottom);
+    border-top: 6px solid transparent;
   }
+  body.druzyna-czerwoni { border-top-color: var(--czerwoni); }
+  body.druzyna-niebiescy { border-top-color: var(--niebiescy); }
+
   header {
     display: flex; flex-wrap: wrap; gap: 8px 16px;
     align-items: center; justify-content: space-between;
     padding: 10px 16px;
-    background: #2f2a24; color: #fff;
+    background: var(--ciemny); color: #fff;
   }
   header h1 { margin: 0; font-size: 1.4rem; letter-spacing: 1px; }
-  .wynik { display: flex; gap: 16px; font-weight: 700; }
+  .wynik { display: flex; gap: 14px; font-weight: 800; }
   .wynik .cz { color: #ff8a8a; }
   .wynik .ni { color: #8fb3ff; }
-  .ja { font-size: .9rem; opacity: .9; }
+  .ja-rzad { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: .9rem; }
   main { max-width: 1000px; margin: 0 auto; padding: 12px; }
 
   .karta-panel {
-    background: #fff; border-radius: 10px; padding: 14px 16px;
+    background: #fff; border-radius: 12px; padding: 16px;
     box-shadow: 0 1px 4px rgba(0,0,0,.1); margin-bottom: 12px;
   }
   .rzad { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  label { display: block; font-weight: 600; margin: 12px 0 4px; }
 
   input, select {
-    padding: 9px 10px; border: 1px solid #bbb; border-radius: 6px; font-size: 16px;
+    padding: 10px 12px; border: 1px solid #bbb; border-radius: 8px; font-size: 16px; background: #fff; color: var(--tekst);
   }
-  input[type=number] { width: 70px; }
+  input[type=number] { width: 72px; }
   button {
-    padding: 9px 14px; border: none; border-radius: 6px; cursor: pointer;
-    font-size: .95rem; font-weight: 600; background: #4a443c; color: #fff; min-height: 40px;
+    padding: 10px 16px; border: none; border-radius: 8px; cursor: pointer;
+    font-size: 1rem; font-weight: 700; background: #4a443c; color: #fff; min-height: 44px;
   }
-  button:hover { filter: brightness(1.15); }
+  button:hover:not(:disabled) { filter: brightness(1.15); }
+  button:disabled { opacity: .45; cursor: default; }
   button.jasny { background: #e7e0d2; color: var(--tekst); }
+  button.czerwony { background: #b33; color: #fff; }
+  button.maly { min-height: 34px; padding: 4px 10px; font-size: .8rem; }
   button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--zloto); outline-offset: 1px; }
+  .szeroki { width: 100%; }
+  .opis { font-size: .88rem; color: #666; margin-top: 6px; }
+  .komunikat { margin: 10px 0; min-height: 1.4em; font-weight: 600; color: #a33; text-align: center; }
+  .ukryty { display: none !important; }
 
-  /* Ekran dołączania */
-  #ekranDolaczania { max-width: 440px; margin: 40px auto; }
-  #ekranDolaczania h2 { margin-top: 0; }
-  #ekranDolaczania label { display: block; font-weight: 600; margin: 12px 0 4px; }
-  #ekranDolaczania input, #ekranDolaczania select { width: 100%; }
-  #ekranDolaczania button { width: 100%; margin-top: 16px; }
-  .opis-roli { font-size: .85rem; color: #666; margin-top: 4px; }
+  /* Ekrany startowe */
+  .waski { max-width: 460px; margin: 28px auto; }
+  .waski h2 { margin-top: 0; }
+  .logo-duze { text-align: center; font-size: 3rem; margin-bottom: 4px; }
+  .kod-pokoju { font-size: 2.2rem; font-weight: 900; letter-spacing: 6px; text-align: center; margin: 4px 0 12px; }
+  .qr { display: block; width: 210px; max-width: 100%; margin: 0 auto 12px; background: #fff; border-radius: 8px; }
 
-  /* Pasek hasła – widoczny dla wszystkich */
+  /* Lista graczy i ranking */
+  .lista { list-style: none; margin: 0; padding: 0; }
+  .lista li { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid #eee; }
+  .lista li:last-child { border-bottom: none; }
+  .lista .pkt { margin-left: auto; font-weight: 800; }
+  .lista .offline { opacity: .45; }
+  .lista .medal { width: 1.4em; text-align: center; }
+  .kropka { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #999; }
+  .kropka.czerwoni { background: var(--czerwoni); }
+  .kropka.niebiescy { background: var(--niebiescy); }
+
+  .odznaka {
+    display: inline-block; padding: 3px 10px; border-radius: 999px; font-weight: 700; font-size: .85rem;
+    background: #777; color: #fff;
+  }
+  .odznaka.czerwoni { background: var(--czerwoni); }
+  .odznaka.niebiescy { background: var(--niebiescy); }
+
+  /* Pasek tury i hasła – widoczny dla wszystkich */
   .pasek-hasla {
-    display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 18px;
-    border-radius: 10px; padding: 12px 16px; margin-bottom: 12px; color: #fff; text-align: center;
+    border-radius: 12px; padding: 12px 16px; margin-bottom: 12px; color: #fff; text-align: center;
+    display: grid; gap: 6px; justify-items: center;
   }
   .pasek-hasla.czerwoni { background: var(--czerwoni); }
   .pasek-hasla.niebiescy { background: var(--niebiescy); }
-  .pasek-hasla .kto { font-weight: 700; }
+  .pasek-hasla .gora { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; justify-content: center; font-weight: 700; }
   .pasek-hasla .haslo {
-    font-size: clamp(1.6rem, 6vw, 2.6rem); font-weight: 900; letter-spacing: 2px;
-    background: rgba(0,0,0,.18); padding: 2px 16px; border-radius: 8px;
+    font-size: clamp(1.7rem, 7vw, 2.8rem); font-weight: 900; letter-spacing: 2px; line-height: 1.15;
+    background: rgba(0,0,0,.2); padding: 2px 18px; border-radius: 10px; overflow-wrap: anywhere;
   }
-  .pasek-hasla .czekanie { font-size: 1.1rem; font-weight: 600; opacity: .95; }
+  .pasek-hasla .dla-mnie { font-size: 1.05rem; font-weight: 800; background: rgba(255,255,255,.2); padding: 3px 12px; border-radius: 999px; }
+  .zegar { font-variant-numeric: tabular-nums; background: rgba(0,0,0,.25); padding: 2px 10px; border-radius: 999px; }
+  .zegar.malo { background: #fff; color: #b22; animation: puls 1s infinite; }
+  @keyframes puls { 50% { transform: scale(1.08); } }
 
+  /* Plansza */
   .plansza { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
   .karta {
     position: relative;
@@ -82,9 +125,9 @@
     display: flex; align-items: center; justify-content: center; text-align: center;
     background: var(--karta);
     border: 2px solid #cfc4ad; border-radius: 10px;
-    font-weight: 700; text-transform: uppercase; font-size: clamp(.6rem, 1.9vw, 1.1rem);
-    padding: 4px; user-select: none; overflow-wrap: normal; word-break: normal;
-    transition: transform .1s, background .2s;
+    font-weight: 800; text-transform: uppercase; font-size: clamp(.6rem, 1.9vw, 1.1rem);
+    padding: 4px; user-select: none; -webkit-user-select: none;
+    transition: transform .12s, background .25s, box-shadow .15s;
   }
   .karta.klikalna { cursor: pointer; }
   .karta.klikalna:hover { transform: translateY(-2px); }
@@ -93,152 +136,158 @@
   .karta.neutral { background: var(--neutral); border-color: transparent; }
   .karta.zabojca { background: var(--zabojca); color: #fff; border-color: transparent; }
   .karta.zabojca::after { content: "☠"; position: absolute; top: 3px; right: 7px; }
+  .karta.swieza { animation: odkrycie .5s ease-out; }
+  @keyframes odkrycie { 0% { transform: rotateY(90deg) scale(.9); } 100% { transform: none; } }
 
-  /* Widok lektora: zakryte karty pokazane jaśniej, odkryte przekreślone */
-  .lektor .karta:not(.odkryta) { opacity: .8; }
-  .lektor .karta.odkryta { opacity: .3; text-decoration: line-through; }
-  .lektor .karta.moja:not(.odkryta) {
-    opacity: 1;
-    box-shadow: 0 0 0 4px var(--zloto), 0 4px 10px rgba(0,0,0,.3);
+  /* Wskazania graczy */
+  .karta.wskazana { box-shadow: 0 0 0 3px var(--zloto); }
+  .karta.moje-wskazanie { box-shadow: 0 0 0 4px var(--zloto), 0 6px 14px rgba(0,0,0,.25); }
+  .wskazujacy {
+    position: absolute; left: 3px; right: 3px; bottom: 3px;
+    display: flex; flex-wrap: wrap; gap: 2px; justify-content: center; pointer-events: none;
   }
+  .wskazujacy span {
+    background: var(--zloto); color: #222; border-radius: 999px; padding: 0 6px;
+    font-size: .6rem; font-weight: 700; text-transform: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .odkryj-btn {
+    position: absolute; top: 4px; left: 50%; transform: translateX(-50%);
+    min-height: 0; padding: 3px 10px; font-size: .72rem; border-radius: 999px; background: #222; color: var(--zloto);
+    text-transform: none;
+  }
+
+  /* Widok lektora */
+  .lektor .karta:not(.odkryta) { opacity: .82; }
+  .lektor .karta.odkryta { opacity: .28; text-decoration: line-through; }
+  .lektor .karta.moja:not(.odkryta) { opacity: 1; box-shadow: 0 0 0 4px var(--zloto), 0 4px 10px rgba(0,0,0,.3); }
   .lektor .karta.moja:not(.odkryta)::before {
-    content: "★ NASZE"; position: absolute; top: 3px; left: 6px;
-    font-size: .6rem; color: var(--zloto); letter-spacing: .5px;
+    content: "★ NASZE"; position: absolute; top: 3px; left: 6px; font-size: .6rem; color: var(--zloto); letter-spacing: .5px;
   }
-
   .panel-lektora { border: 3px solid var(--zloto); }
-  .panel-lektora h3 { margin: 0 0 8px; }
+  .panel-lektora h3 { margin: 0 0 8px; font-size: 1.05rem; }
 
-  .komunikat { margin: 10px 0; min-height: 1.4em; font-weight: 600; color: #a33; text-align: center; }
-  .akcje { display: flex; justify-content: center; }
+  .pod-plansza { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; align-items: center; margin-top: 12px; }
+  .hasla { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 12px; }
+  .hasla span { color: #fff; border-radius: 999px; padding: 3px 10px; font-size: .85rem; font-weight: 700; }
+  .hasla span.czerwoni { background: var(--czerwoni); }
+  .hasla span.niebiescy { background: var(--niebiescy); }
 
-  /* Lista graczy w poczekalni i ranking punktów */
-  .lista { list-style: none; margin: 0; padding: 0; }
-  .lista li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid #eee; }
-  .lista li:last-child { border-bottom: none; }
-  .lista .pkt { margin-left: auto; font-weight: 800; }
-  .lista .offline { opacity: .45; }
-  .kropka { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #999; }
-  .kropka.czerwoni { background: var(--czerwoni); }
-  .kropka.niebiescy { background: var(--niebiescy); }
-  .kod-pokoju { font-size: 2rem; font-weight: 900; letter-spacing: 4px; text-align: center; margin: 6px 0 14px; }
-  #ekranPoczekalni { max-width: 440px; margin: 30px auto; }
-  #ekranPoczekalni h2 { margin-top: 0; }
-  #ekranPoczekalni button { width: 100%; margin-top: 16px; }
-  #dolaczEkran { margin-top: 8px !important; }
+  /* Panel wspólnego ekranu */
+  .panel-ekranu { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 22px; align-items: start; margin-top: 14px; }
+  .panel-ekranu h3 { margin: 0 0 6px; }
 
-  /* Odznaka drużyny i roli w nagłówku */
-  .odznaka {
-    display: inline-block; padding: 3px 10px; border-radius: 999px; font-weight: 700; font-size: .85rem;
-    background: #777; color: #fff;
-  }
-  .odznaka.czerwoni { background: var(--czerwoni); }
-  .odznaka.niebiescy { background: var(--niebiescy); }
-
+  /* Okno końca gry */
   .koniec {
     position: fixed; inset: 0; background: rgba(0,0,0,.55);
     display: none; align-items: center; justify-content: center; z-index: 10; padding: 16px;
   }
   .koniec.widoczny { display: flex; }
-  .koniec > div { background: #fff; padding: 26px 32px; border-radius: 14px; text-align: center; width: min(420px, 100%); max-height: 100%; overflow: auto; }
-  .koniec .lista { text-align: left; margin: 12px 0 18px; }
+  .koniec > div {
+    background: #fff; padding: 24px 28px; border-radius: 16px; text-align: center;
+    width: min(440px, 100%); max-height: 100%; overflow: auto;
+  }
   .koniec h2 { margin-top: 0; font-size: 2rem; }
-
-  /* Wspólny ekran: kod pokoju, QR i zarządzanie graczami */
-  .qr { display: block; width: 200px; max-width: 100%; margin: 0 auto 12px; background: #fff; border-radius: 8px; }
-  .panel-ekranu { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 20px; align-items: start; margin-top: 12px; }
-  .panel-ekranu .kod-pokoju { margin-top: 0; }
-  .panel-ekranu h3 { margin: 0 0 6px; }
-  button.maly { min-height: 32px; padding: 4px 10px; font-size: .8rem; background: #b33; margin: 0 !important; width: auto !important; }
-  @media (max-width: 600px) { .panel-ekranu { grid-template-columns: 1fr; } }
-
-  /* Zmiana pseudonimu */
-  .ja-rzad { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  #edytujNick { min-height: 32px; padding: 4px 10px; font-size: .8rem; background: #5c554b; }
-  #panelNicku { max-width: 440px; margin: 0 auto 12px; }
-  #panelNicku .rzad input { flex: 1; }
-
-  .ukryty { display: none !important; }
+  .koniec .lista { text-align: left; margin: 12px 0 18px; }
 
   @media (max-width: 600px) {
+    main { padding: 8px; }
     .plansza { gap: 4px; }
-    .karta { border-radius: 6px; border-width: 1px; padding: 2px; font-size: 2.3vw; letter-spacing: -.2px; }
+    .karta { border-radius: 6px; border-width: 1px; padding: 2px; font-size: 2.35vw; letter-spacing: -.2px; }
     .lektor .karta.moja:not(.odkryta) { box-shadow: 0 0 0 3px var(--zloto); }
     .lektor .karta.moja:not(.odkryta)::before { content: "★"; font-size: .7rem; }
+    .wskazujacy span { font-size: .5rem; padding: 0 4px; }
+    .odkryj-btn { font-size: .6rem; padding: 2px 6px; top: 2px; }
+    .panel-ekranu { grid-template-columns: 1fr; }
+    header h1 { font-size: 1.15rem; }
   }
-  @media (prefers-reduced-motion: reduce) { .karta { transition: none; } }
+  @media (prefers-reduced-motion: reduce) {
+    .karta, .karta.swieza, .zegar.malo { transition: none; animation: none; }
+  }
 </style>
 </head>
 <body>
 <header>
   <h1>🕵️ TAJNIACZKI</h1>
-  <div class="wynik ukryty" id="wynik">
-    <span class="cz">Czerwoni: <span id="zostaloCz">0</span></span>
-    <span class="ni">Niebiescy: <span id="zostaloNi">0</span></span>
+  <div class="wynik ukryty" id="wynik" title="Słowa do odkrycia">
+    <span class="cz">● <span id="zostaloCz">0</span></span>
+    <span class="ni">● <span id="zostaloNi">0</span></span>
   </div>
   <div class="ja-rzad">
-    <div class="ja" id="ja"></div>
-    <button id="edytujNick" class="ukryty" title="Zmień pseudonim">✏️ Pseudonim</button>
+    <div id="ja"></div>
+    <button id="edytujNick" class="jasny maly ukryty">✏️ Pseudonim</button>
   </div>
 </header>
 
 <main>
-  <section id="panelNicku" class="karta-panel ukryty">
-    <label for="poleNowyNick"><b>Nowy pseudonim</b></label>
-    <div class="rzad" style="margin-top:6px">
-      <input id="poleNowyNick" maxlength="20" autocomplete="nickname">
+  <section id="panelNicku" class="karta-panel waski ukryty">
+    <label for="poleNowyNick" style="margin-top:0">Nowy pseudonim</label>
+    <div class="rzad">
+      <input id="poleNowyNick" maxlength="20" autocomplete="nickname" style="flex:1">
       <button id="zapiszNick">Zapisz</button>
       <button class="jasny" id="anulujNick">Anuluj</button>
     </div>
   </section>
 
-  <section id="ekranDolaczania" class="karta-panel">
-    <h2>Dołącz do gry</h2>
-    <label for="poleNick">Twój nick</label>
-    <input id="poleNick" maxlength="20" autocomplete="nickname">
+  <!-- Dołączanie -->
+  <section id="ekranDolaczania" class="karta-panel waski">
+    <div class="logo-duze">🕵️</div>
+    <h2 style="text-align:center">Dołącz do gry</h2>
+    <label for="poleNick">Twój pseudonim</label>
+    <input id="poleNick" class="szeroki" maxlength="20" autocomplete="nickname" placeholder="np. Kasia">
 
     <label for="polePokoj">Kod pokoju</label>
     <div class="rzad">
-      <input id="polePokoj" maxlength="12" style="flex:1" autocapitalize="characters">
-      <button class="jasny" id="losujPokoj" type="button" style="width:auto;margin:0">Losuj</button>
+      <input id="polePokoj" maxlength="12" style="flex:1" autocapitalize="characters" autocomplete="off">
+      <button class="jasny" id="losujPokoj" type="button">Nowy</button>
     </div>
 
-    <button id="dolacz">Dołącz</button>
-    <button class="jasny" id="dolaczEkran">To jest wspólny ekran (laptop)</button>
-    <div class="opis-roli">Drużyny i lektorzy są losowani na początku każdej gry.</div>
+    <button id="dolacz" class="szeroki" style="margin-top:16px">Dołącz jako gracz</button>
+    <button class="jasny szeroki" id="dolaczEkran" style="margin-top:8px">To jest wspólny ekran (laptop / TV)</button>
+    <div class="opis">Drużyny i lektorzy są losowani na początku każdej gry. Na wspólnym ekranie pojawi się kod QR dla pozostałych.</div>
     <div class="komunikat" id="komunikatDolaczania"></div>
   </section>
 
-  <section id="ekranPoczekalni" class="karta-panel ukryty">
+  <!-- Poczekalnia -->
+  <section id="ekranPoczekalni" class="karta-panel waski ukryty">
     <h2>Poczekalnia</h2>
-    <div>Kod pokoju – podaj go znajomym:</div>
+    <div style="text-align:center">Kod pokoju:</div>
     <div class="kod-pokoju" id="kodPoczekalni"></div>
     <img class="qr ukryty" id="qrPoczekalni" alt="Kod QR do dołączenia">
     <ul class="lista" id="listaPoczekalni"></ul>
-    <button id="start">Losuj drużyny i zacznij</button>
+
+    <label for="czasPoczekalni">Czas na turę</label>
+    <select id="czasPoczekalni" class="szeroki pole-czasu"></select>
+
+    <button id="start" class="szeroki" style="margin-top:16px">Losuj drużyny i zacznij</button>
     <div class="komunikat" id="komunikatPoczekalni"></div>
   </section>
 
+  <!-- Gra -->
   <section id="ekranGry" class="ukryty">
     <div class="pasek-hasla" id="pasekHasla"></div>
 
     <div class="karta-panel panel-lektora ukryty" id="panelLektora">
-      <h3>Jesteś lektorem – tylko Ty widzisz mapę. Twoje słowa mają złotą ramkę ★</h3>
+      <h3 id="tytulLektora"></h3>
       <div class="rzad" id="formularzHasla">
-        <input id="poleHaslo" placeholder="Hasło (jedno słowo)" maxlength="30" style="flex:1 1 180px">
-        <input id="poleLiczba" type="number" min="0" max="9" value="1" title="Ile słów pasuje">
-        <button id="podajHaslo">Podaj hasło</button>
+        <input id="poleHaslo" placeholder="Hasło (jedno słowo)" maxlength="30" style="flex:1 1 180px" autocomplete="off" autocapitalize="characters">
+        <input id="poleLiczba" type="number" min="0" max="9" value="1" inputmode="numeric" title="Ile słów pasuje (0 = bez limitu)">
+        <button id="podajHaslo">Podaj</button>
       </div>
-      <div id="infoLektora" class="opis-roli"></div>
+      <div id="infoLektora" class="opis"></div>
     </div>
 
     <div class="plansza" id="plansza"></div>
 
     <div class="komunikat" id="komunikat"></div>
 
-    <div class="akcje">
+    <div class="pod-plansza">
       <button id="koniecTury" class="ukryty">Zakończ turę</button>
     </div>
+    <div class="opis ukryty" id="podpowiedz" style="text-align:center">
+      Dotknij słowa, żeby je zaproponować drużynie. Na zaznaczonym słowie pojawi się „Odkryj”.
+    </div>
+
+    <div class="hasla" id="hasla"></div>
 
     <div class="karta-panel panel-ekranu ukryty" id="panelEkranu">
       <div>
@@ -249,18 +298,24 @@
       <div>
         <h3>Gracze</h3>
         <ul class="lista" id="listaEkranu"></ul>
+        <label for="czasEkranu">Czas na turę</label>
+        <select id="czasEkranu" class="pole-czasu"></select>
+        <div class="rzad" style="margin-top:14px">
+          <button class="jasny" id="restart">Nowa gra (przetasuj drużyny)</button>
+          <button class="jasny" id="zerujPunkty">Wyzeruj punkty</button>
+        </div>
       </div>
     </div>
   </section>
 </main>
 
-<div class="koniec" id="koniec">
+<div class="koniec" id="koniec" role="dialog" aria-modal="true" aria-labelledby="koniecTytul">
   <div>
     <h2 id="koniecTytul"></h2>
     <p id="koniecOpis"></p>
     <ul class="lista" id="ranking"></ul>
     <div class="rzad" style="justify-content:center">
-      <button id="zagrajPonownie">Nowa gra (nowe losowanie)</button>
+      <button id="zagrajPonownie">Następna gra</button>
       <button class="jasny" id="zamknijKoniec">Zobacz planszę</button>
     </div>
   </div>
@@ -270,12 +325,17 @@
 {
   const NAZWA = { czerwoni: "Czerwoni", niebiescy: "Niebiescy" };
   const KLUCZ_PAMIECI = "tajniaczki-dane";
+  const CZASY = [[0, "Bez limitu"], [60, "1 minuta"], [90, "1,5 minuty"], [120, "2 minuty"], [180, "3 minuty"]];
+  const MEDALE = ["🥇", "🥈", "🥉"];
 
   const el = (id) => document.getElementById(id);
   let gniazdo = null;
   let daneDolaczenia = null;
   let stan = null;
   let koniecPokazany = false;
+  let koniecCzasu = null;
+  let poprzednieOdkryte = new Set();
+  let poprzedniaFaza = "";
 
   function pamiec(dane) {
     try {
@@ -290,6 +350,23 @@
     const znaki = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     return Array.from({ length: 5 }, () => znaki[Math.floor(Math.random() * znaki.length)]).join("");
   }
+
+  function wibruj(wzor) {
+    try { if (navigator.vibrate) navigator.vibrate(wzor); } catch { /* brak wsparcia */ }
+  }
+
+  // Ekran nie gaśnie w trakcie gry (jeśli przeglądarka na to pozwala).
+  let blokadaEkranu = null;
+  async function nieWygaszajEkranu() {
+    try {
+      if ("wakeLock" in navigator && !blokadaEkranu && document.visibilityState === "visible") {
+        blokadaEkranu = await navigator.wakeLock.request("screen");
+        blokadaEkranu.addEventListener("release", () => (blokadaEkranu = null));
+      }
+    } catch { /* brak wsparcia lub odmowa */ }
+  }
+
+  // --- Połączenie -------------------------------------------------------
 
   function polacz() {
     const protokol = location.protocol === "https:" ? "wss" : "ws";
@@ -318,21 +395,11 @@
       }
       return;
     }
-    if (w.typ === "wyrzucony") {
-      stan = null;
-      daneDolaczenia = null;
-      pamiec({ nick: "", pokoj: "" });
-      el("poleNick").value = "";
-      pokazEkran("ekranDolaczania");
-      el("wynik").classList.add("ukryty");
-      el("ja").textContent = "";
-      el("edytujNick").classList.add("ukryty");
-      el("koniec").classList.remove("widoczny");
-      el("komunikatDolaczania").textContent = "Zostałeś wyrzucony z pokoju.";
-      return;
-    }
+    if (w.typ === "wyrzucony") return wyrzucony();
     if (w.typ === "stan") {
+      const poprzedni = stan;
       stan = w;
+      koniecCzasu = w.pozostaloMs === null ? null : Date.now() + w.pozostaloMs;
       // Po zmianie pseudonimu zapamiętujemy nowy, żeby po odświeżeniu wrócić jako ta sama osoba.
       if (daneDolaczenia && !daneDolaczenia.ekran && daneDolaczenia.nick !== w.ja.nick) {
         daneDolaczenia.nick = w.ja.nick;
@@ -341,8 +408,36 @@
       }
       el("komunikat").textContent = "";
       el("komunikatPoczekalni").textContent = "";
+      powiadomOZmianie(poprzedni);
       rysuj();
+      nieWygaszajEkranu();
     }
+  }
+
+  /** Wibracja, gdy coś wymaga mojej uwagi. */
+  function powiadomOZmianie(poprzedni) {
+    if (!poprzedni || stan.faza !== "gra" || stan.zwyciezca) return;
+    const faza = `${stan.tura}|${stan.haslo ? stan.haslo.slowo : ""}`;
+    if (faza === poprzedniaFaza) return;
+    poprzedniaFaza = faza;
+    const { ja } = stan;
+    if (ja.druzyna !== stan.tura) return;
+    if (ja.rola === "lektor" && !stan.haslo) wibruj([120, 80, 120]);
+    if (ja.rola === "gracz" && stan.haslo) wibruj(200);
+  }
+
+  function wyrzucony() {
+    stan = null;
+    daneDolaczenia = null;
+    pamiec({ nick: "", pokoj: "" });
+    el("poleNick").value = "";
+    pokazEkran("ekranDolaczania");
+    el("wynik").classList.add("ukryty");
+    el("ja").textContent = "";
+    el("edytujNick").classList.add("ukryty");
+    el("koniec").classList.remove("widoczny");
+    document.body.className = "";
+    el("komunikatDolaczania").textContent = "Zostałeś wyrzucony z pokoju.";
   }
 
   function dolacz(ekran) {
@@ -351,40 +446,48 @@
       pokoj: el("polePokoj").value.trim().toUpperCase(),
       ekran
     };
-    if (!ekran && !dane.nick) return (el("komunikatDolaczania").textContent = "Podaj swój nick.");
+    if (!ekran && !dane.nick) return (el("komunikatDolaczania").textContent = "Podaj swój pseudonim.");
     if (!dane.pokoj) return (el("komunikatDolaczania").textContent = "Podaj kod pokoju.");
     el("komunikatDolaczania").textContent = "";
     daneDolaczenia = dane;
     pamiec(dane);
-    location.hash = dane.pokoj;
+    history.replaceState(null, "", "#" + dane.pokoj);
     wyslij({ typ: "dolacz", ...dane });
   }
+
+  // --- Rysowanie ----------------------------------------------------------
 
   function pokazEkran(id) {
     for (const e of ["ekranDolaczania", "ekranPoczekalni", "ekranGry"]) el(e).classList.toggle("ukryty", e !== id);
   }
 
-  function wypelnijListe(lista, gracze, zPunktami, zWyrzucaniem = false) {
+  function wypelnijListe(lista, gracze, { punkty = false, wyrzucanie = false, medale = false } = {}) {
     lista.innerHTML = "";
-    gracze.forEach((g) => {
+    gracze.forEach((g, i) => {
       const li = document.createElement("li");
       if (!g.polaczony) li.classList.add("offline");
+      if (medale) {
+        const medal = document.createElement("span");
+        medal.className = "medal";
+        medal.textContent = MEDALE[i] || "";
+        li.appendChild(medal);
+      }
       const kropka = document.createElement("span");
       kropka.className = "kropka " + (g.druzyna || "");
       const nick = document.createElement("span");
-      nick.textContent = g.nick + (g.rola === "lektor" && g.druzyna ? " (lektor)" : "");
+      nick.textContent = g.nick + (g.rola === "lektor" && g.druzyna ? " (lektor)" : "") + (g.polaczony ? "" : " – offline");
       li.append(kropka, nick);
-      if (zPunktami) {
+      if (punkty) {
         const pkt = document.createElement("span");
         pkt.className = "pkt";
         pkt.textContent = `${g.punkty} pkt`;
         li.appendChild(pkt);
       }
-      if (zWyrzucaniem) {
+      if (wyrzucanie) {
         const przycisk = document.createElement("button");
-        przycisk.className = "maly";
+        przycisk.className = "maly czerwony";
         przycisk.textContent = "Wyrzuć";
-        if (!zPunktami) przycisk.style.marginLeft = "auto";
+        if (!punkty) przycisk.style.marginLeft = "auto";
         przycisk.addEventListener("click", () => {
           if (window.confirm(`Wyrzucić gracza ${g.nick}?`)) wyslij({ typ: "wyrzuc", nick: g.nick });
         });
@@ -403,53 +506,51 @@
     if (img.getAttribute("src") !== src) img.src = src;
   }
 
-  function rysujPanelEkranu() {
-    const jestemEkranem = stan.ja.rola === "plansza";
-    el("panelEkranu").classList.toggle("ukryty", !jestemEkranem);
-    if (!jestemEkranem) return;
-    el("kodEkranu").textContent = stan.kod;
-    ustawQr(el("qrEkranu"));
-    wypelnijListe(el("listaEkranu"), stan.ranking, true, true);
+  function ustawPolaCzasu() {
+    for (const pole of document.querySelectorAll(".pole-czasu")) {
+      if (document.activeElement !== pole) pole.value = String(stan.ustawienia.czasTury);
+    }
   }
 
   function rysujNaglowek() {
     const { ja } = stan;
-    el("edytujNick").classList.toggle("ukryty", ja.rola === "plansza");
+    const jestemEkranem = ja.rola === "plansza";
+    el("edytujNick").classList.toggle("ukryty", jestemEkranem);
+    document.body.className = ja.druzyna && stan.faza === "gra" ? "druzyna-" + ja.druzyna : "";
+
     const naglowek = el("ja");
     naglowek.innerHTML = "";
-    if (ja.rola === "plansza") {
+    if (jestemEkranem) {
       naglowek.textContent = `Wspólny ekran · pokój ${stan.kod}`;
       return;
     }
-    if (ja.druzyna) {
+    if (ja.druzyna && stan.faza === "gra") {
       const odznaka = document.createElement("span");
       odznaka.className = "odznaka " + ja.druzyna;
       odznaka.textContent = `${NAZWA[ja.druzyna]} · ${ja.rola === "lektor" ? "lektor" : "gracz"}`;
       naglowek.append(odznaka, " ");
     }
-    naglowek.append(`${ja.nick} · ${ja.punkty} pkt · pokój ${stan.kod}`);
+    naglowek.append(`${ja.nick} · ${ja.punkty} pkt`);
   }
 
   function rysuj() {
     rysujNaglowek();
+    ustawPolaCzasu();
+    const jestemEkranem = stan.ja.rola === "plansza";
 
     if (stan.faza === "lobby") {
       pokazEkran("ekranPoczekalni");
       el("wynik").classList.add("ukryty");
       el("kodPoczekalni").textContent = stan.kod;
-      const aktywni = stan.ranking.filter((g) => g.polaczony);
-      const jestemEkranem = stan.ja.rola === "plansza";
       el("qrPoczekalni").classList.toggle("ukryty", !jestemEkranem);
       if (jestemEkranem) ustawQr(el("qrPoczekalni"));
-      wypelnijListe(el("listaPoczekalni"), aktywni, false, jestemEkranem);
+      const aktywni = stan.ranking.filter((g) => g.polaczony);
+      wypelnijListe(el("listaPoczekalni"), aktywni, { wyrzucanie: jestemEkranem });
       const brakuje = stan.minGraczy - aktywni.length;
       el("start").disabled = brakuje > 0;
-      el("start").textContent = brakuje > 0 ? `Czekam na graczy (brakuje ${brakuje})` : "Losuj drużyny i zacznij";
+      el("start").textContent = brakuje > 0 ? `Czekam na graczy (jeszcze ${brakuje})` : "Losuj drużyny i zacznij";
       return;
     }
-
-    const { ja, tura, haslo, zwyciezca } = stan;
-    const jestemLektorem = ja.rola === "lektor";
 
     pokazEkran("ekranGry");
     el("wynik").classList.remove("ukryty");
@@ -457,84 +558,203 @@
     el("zostaloNi").textContent = stan.pozostale.niebiescy;
 
     rysujPasekHasla();
+    rysujPanelLektora();
+    rysujPlansze();
+    rysujHasla();
     rysujPanelEkranu();
+    rysujKoniec();
+  }
 
-    // Panel lektora
-    el("panelLektora").classList.toggle("ukryty", !jestemLektorem);
-    const mojaTuraHasla = jestemLektorem && ja.druzyna === tura && !haslo && !zwyciezca;
-    el("formularzHasla").classList.toggle("ukryty", !mojaTuraHasla);
-    el("infoLektora").textContent = mojaTuraHasla
-      ? "Twoja kolej – wpisz hasło i liczbę pasujących słów."
-      : zwyciezca ? "Gra zakończona." : ja.druzyna === tura ? "Twoja drużyna zgaduje." : "Tura przeciwników.";
-
-    // Plansza
-    const mogeKlikac = !zwyciezca && !!haslo && (ja.rola === "plansza" || (ja.rola === "gracz" && ja.druzyna === tura));
-    const plansza = el("plansza");
-    plansza.classList.toggle("lektor", jestemLektorem);
-    plansza.innerHTML = "";
-    stan.karty.forEach((karta, indeks) => {
-      const div = document.createElement("div");
-      div.className = "karta";
-      if (karta.rola) div.classList.add(karta.rola);
-      if (karta.odkryta) div.classList.add("odkryta");
-      if (jestemLektorem && karta.rola === ja.druzyna) div.classList.add("moja");
-      if (mogeKlikac && !karta.odkryta) {
-        div.classList.add("klikalna");
-        div.addEventListener("click", () => wyslij({ typ: "odkryj", indeks }));
-      }
-      div.textContent = karta.slowo;
-      plansza.appendChild(div);
-    });
-
-    el("koniecTury").classList.toggle("ukryty", !mogeKlikac);
-
-    // Okno końca gry z rankingiem – pokazujemy raz na partię
-    if (zwyciezca && !koniecPokazany) {
-      koniecPokazany = true;
-      el("koniecTytul").textContent = `Wygrywają ${NAZWA[zwyciezca]}!`;
-      el("koniecTytul").style.color = `var(--${zwyciezca})`;
-      el("koniecOpis").textContent = stan.powodKonca;
-      wypelnijListe(el("ranking"), stan.ranking, true);
-      el("koniec").classList.add("widoczny");
-    }
-    if (!zwyciezca) {
-      koniecPokazany = false;
-      el("koniec").classList.remove("widoczny");
-    }
+  function mogeZgadywac() {
+    const { ja, tura, haslo, zwyciezca } = stan;
+    return !zwyciezca && !!haslo && (ja.rola === "plansza" || (ja.rola === "gracz" && ja.druzyna === tura));
   }
 
   function rysujPasekHasla() {
-    const { tura, haslo, proby, zwyciezca, ranking } = stan;
+    const { ja, tura, haslo, proby, zwyciezca, ranking } = stan;
     const pasek = el("pasekHasla");
     pasek.className = "pasek-hasla " + (zwyciezca || tura);
     pasek.innerHTML = "";
 
-    const dodaj = (klasa, tekst) => {
+    const dodaj = (rodzic, klasa, tekst) => {
       const span = document.createElement("span");
       span.className = klasa;
       span.textContent = tekst;
-      pasek.appendChild(span);
+      rodzic.appendChild(span);
+      return span;
     };
 
-    if (zwyciezca) return dodaj("kto", `Koniec gry – wygrywają ${NAZWA[zwyciezca]}!`);
+    if (zwyciezca) {
+      dodaj(pasek, "haslo", `Wygrywają ${NAZWA[zwyciezca]}!`);
+      return;
+    }
 
-    dodaj("kto", `Tura: ${NAZWA[tura]}`);
+    const gora = document.createElement("div");
+    gora.className = "gora";
+    pasek.appendChild(gora);
+    dodaj(gora, "", `Tura: ${NAZWA[tura]}`);
+    if (haslo) dodaj(gora, "", proby > 9 ? "bez limitu prób" : `pozostało prób: ${proby}`);
+    dodaj(gora, "zegar ukryty", "").id = "zegar";
+
     if (haslo) {
-      dodaj("haslo", `${haslo.slowo} · ${haslo.liczba === 0 ? "∞" : haslo.liczba}`);
-      dodaj("kto", proby > 9 ? "zgadujcie bez limitu" : `pozostało prób: ${proby}`);
+      dodaj(pasek, "haslo", `${haslo.slowo} · ${haslo.liczba === 0 ? "∞" : haslo.liczba}`);
     } else {
       const lektor = ranking.find((g) => g.polaczony && g.rola === "lektor" && g.druzyna === tura);
-      dodaj("czekanie", lektor ? `${lektor.nick} wymyśla hasło…` : `Drużyna ${NAZWA[tura]} nie ma lektora!`);
+      dodaj(pasek, "", lektor ? `${lektor.nick} wymyśla hasło…` : `Drużyna ${NAZWA[tura]} nie ma lektora!`);
     }
+
+    // Komunikat skierowany do mnie
+    if (ja.rola !== "plansza") {
+      let tekst;
+      if (ja.druzyna !== tura) tekst = "Tura przeciwników – czekajcie";
+      else if (ja.rola === "lektor") tekst = haslo ? "Twoja drużyna zgaduje" : "Twoja kolej – podaj hasło!";
+      else tekst = haslo ? "Wasza tura – zgadujcie!" : "Czekajcie na hasło lektora";
+      dodaj(pasek, "dla-mnie", tekst);
+    }
+    odswiezZegar();
   }
 
+  function odswiezZegar() {
+    const zegar = el("zegar");
+    if (!zegar) return;
+    if (koniecCzasu === null || !stan || stan.zwyciezca) return zegar.classList.add("ukryty");
+    const sekundy = Math.max(0, Math.ceil((koniecCzasu - Date.now()) / 1000));
+    zegar.classList.remove("ukryty");
+    zegar.classList.toggle("malo", sekundy <= 10);
+    zegar.textContent = `⏱ ${Math.floor(sekundy / 60)}:${String(sekundy % 60).padStart(2, "0")}`;
+  }
+
+  function rysujPanelLektora() {
+    const { ja, tura, haslo, zwyciezca } = stan;
+    const jestemLektorem = ja.rola === "lektor";
+    el("panelLektora").classList.toggle("ukryty", !jestemLektorem || !!zwyciezca);
+    if (!jestemLektorem) return;
+
+    el("tytulLektora").textContent = `Jesteś lektorem – tylko Ty widzisz mapę. Wasze słowa (★): zostało ${stan.pozostale[ja.druzyna]}`;
+    const mojaKolej = ja.druzyna === tura && !haslo && !zwyciezca;
+    el("formularzHasla").classList.toggle("ukryty", !mojaKolej);
+    el("infoLektora").textContent = mojaKolej
+      ? "Jedno słowo + liczba pasujących kart (0 = bez limitu). Nie wolno podawać słów z planszy ani ich części."
+      : ja.druzyna === tura ? "Twoja drużyna zgaduje – nie podpowiadaj!" : "Tura przeciwników.";
+  }
+
+  function rysujPlansze() {
+    const { ja, karty, wskazania } = stan;
+    const jestemLektorem = ja.rola === "lektor";
+    const zgaduje = mogeZgadywac();
+    const mojNick = ja.rola === "plansza" ? "Ekran" : ja.nick;
+    const odkryte = new Set();
+
+    const plansza = el("plansza");
+    plansza.classList.toggle("lektor", jestemLektorem);
+    plansza.innerHTML = "";
+
+    karty.forEach((karta, indeks) => {
+      const div = document.createElement("div");
+      div.className = "karta";
+      if (karta.rola) div.classList.add(karta.rola);
+      if (karta.odkryta) {
+        div.classList.add("odkryta");
+        odkryte.add(indeks);
+        if (poprzednieOdkryte.size && !poprzednieOdkryte.has(indeks)) div.classList.add("swieza");
+      }
+      if (jestemLektorem && karta.rola === ja.druzyna) div.classList.add("moja");
+      div.appendChild(document.createTextNode(karta.slowo));
+
+      const kto = wskazania[indeks] || [];
+      if (!karta.odkryta && kto.length) {
+        div.classList.add("wskazana");
+        const chipy = document.createElement("div");
+        chipy.className = "wskazujacy";
+        kto.forEach((nick) => {
+          const chip = document.createElement("span");
+          chip.textContent = nick;
+          chipy.appendChild(chip);
+        });
+        div.appendChild(chipy);
+      }
+
+      if (zgaduje && !karta.odkryta) {
+        div.classList.add("klikalna");
+        div.addEventListener("click", () => wyslij({ typ: "wskaz", indeks }));
+        if (kto.includes(mojNick)) {
+          div.classList.add("moje-wskazanie");
+          const odkryj = document.createElement("button");
+          odkryj.className = "odkryj-btn";
+          odkryj.textContent = "Odkryj";
+          odkryj.addEventListener("click", (e) => {
+            e.stopPropagation();
+            wyslij({ typ: "odkryj", indeks });
+          });
+          div.appendChild(odkryj);
+        }
+      }
+      plansza.appendChild(div);
+    });
+
+    poprzednieOdkryte = odkryte;
+    el("koniecTury").classList.toggle("ukryty", !zgaduje);
+    el("podpowiedz").classList.toggle("ukryty", !zgaduje);
+  }
+
+  function rysujHasla() {
+    const kontener = el("hasla");
+    kontener.innerHTML = "";
+    stan.hasla.forEach((h) => {
+      const span = document.createElement("span");
+      span.className = h.druzyna;
+      span.textContent = `${h.slowo} ${h.liczba === 0 ? "∞" : h.liczba}`;
+      kontener.appendChild(span);
+    });
+  }
+
+  function rysujPanelEkranu() {
+    const jestemEkranem = stan.ja.rola === "plansza";
+    el("panelEkranu").classList.toggle("ukryty", !jestemEkranem);
+    if (!jestemEkranem) return;
+    el("kodEkranu").textContent = stan.kod;
+    ustawQr(el("qrEkranu"));
+    wypelnijListe(el("listaEkranu"), stan.ranking, { punkty: true, wyrzucanie: true });
+  }
+
+  /** Okno końca gry z rankingiem – pokazujemy raz na partię. */
+  function rysujKoniec() {
+    const { zwyciezca } = stan;
+    if (!zwyciezca) {
+      koniecPokazany = false;
+      el("koniec").classList.remove("widoczny");
+      return;
+    }
+    if (koniecPokazany) return;
+    koniecPokazany = true;
+    const wygralem = stan.ja.druzyna === zwyciezca;
+    el("koniecTytul").textContent = stan.ja.druzyna ? (wygralem ? "Wygraliście! 🎉" : "Przegraliście") : `Wygrywają ${NAZWA[zwyciezca]}!`;
+    el("koniecTytul").style.color = `var(--${zwyciezca})`;
+    el("koniecOpis").textContent = stan.powodKonca;
+    wypelnijListe(el("ranking"), stan.ranking, { punkty: true, medale: true });
+    el("koniec").classList.add("widoczny");
+    wibruj(wygralem ? [100, 60, 100, 60, 300] : 400);
+  }
+
+  // --- Akcje --------------------------------------------------------------
+
   function podajHaslo() {
-    wyslij({ typ: "haslo", slowo: el("poleHaslo").value, liczba: el("poleLiczba").value });
+    const slowo = el("poleHaslo").value.trim();
+    if (!slowo) return (el("komunikat").textContent = "Wpisz hasło.");
+    wyslij({ typ: "haslo", slowo, liczba: el("poleLiczba").value });
     el("poleHaslo").value = "";
     el("poleLiczba").value = 1;
   }
 
-  // Zdarzenia
+  function zapiszNick() {
+    wyslij({ typ: "zmienNick", nick: el("poleNowyNick").value });
+  }
+
+  for (const pole of document.querySelectorAll(".pole-czasu")) {
+    pole.innerHTML = CZASY.map(([wartosc, opis]) => `<option value="${wartosc}">${opis}</option>`).join("");
+    pole.addEventListener("change", () => wyslij({ typ: "ustawienia", czasTury: Number(pole.value) }));
+  }
+
   el("dolacz").addEventListener("click", () => dolacz(false));
   el("dolaczEkran").addEventListener("click", () => dolacz(true));
   el("poleNick").addEventListener("keydown", (e) => e.key === "Enter" && dolacz(false));
@@ -543,13 +763,17 @@
   el("start").addEventListener("click", () => wyslij({ typ: "start" }));
   el("podajHaslo").addEventListener("click", podajHaslo);
   el("poleHaslo").addEventListener("keydown", (e) => e.key === "Enter" && podajHaslo());
-  el("koniecTury").addEventListener("click", () => wyslij({ typ: "koniecTury" }));
+  el("koniecTury").addEventListener("click", () => {
+    if (window.confirm("Zakończyć turę?")) wyslij({ typ: "koniecTury" });
+  });
   el("zagrajPonownie").addEventListener("click", () => wyslij({ typ: "nowaGra" }));
   el("zamknijKoniec").addEventListener("click", () => el("koniec").classList.remove("widoczny"));
-
-  function zapiszNick() {
-    wyslij({ typ: "zmienNick", nick: el("poleNowyNick").value });
-  }
+  el("restart").addEventListener("click", () => {
+    if (window.confirm("Przerwać grę i rozlosować nowe drużyny?")) wyslij({ typ: "nowaGra" });
+  });
+  el("zerujPunkty").addEventListener("click", () => {
+    if (window.confirm("Wyzerować punkty wszystkich graczy?")) wyslij({ typ: "zerujPunkty" });
+  });
   el("edytujNick").addEventListener("click", () => {
     el("poleNowyNick").value = stan ? stan.ja.nick : "";
     el("panelNicku").classList.toggle("ukryty");
@@ -558,8 +782,12 @@
   el("zapiszNick").addEventListener("click", zapiszNick);
   el("poleNowyNick").addEventListener("keydown", (e) => e.key === "Enter" && zapiszNick());
   el("anulujNick").addEventListener("click", () => el("panelNicku").classList.add("ukryty"));
+  document.addEventListener("visibilitychange", nieWygaszajEkranu);
+  setInterval(odswiezZegar, 250);
 
-  // Start: wypełnij formularz zapamiętanymi danymi; kod pokoju z linku ma pierwszeństwo.
+  // --- Start --------------------------------------------------------------
+
+  // Formularz wypełniamy zapamiętanymi danymi; kod pokoju z linku (np. z QR) ma pierwszeństwo.
   const zapamietane = pamiec();
   const kodZLinku = location.hash.slice(1).trim().toUpperCase();
   el("poleNick").value = zapamietane.nick || "";
